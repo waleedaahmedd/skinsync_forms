@@ -1,0 +1,133 @@
+/// Comprehensive context holder for SkinSync Forms Engine
+class FormContextHolder {
+  const FormContextHolder({
+    this.patientData = const <String, dynamic>{},
+    this.clinicData = const <String, dynamic>{},
+    this.providerData = const <String, dynamic>{},
+    this.appointmentData = const <String, dynamic>{},
+    this.treatmentData = const <String, dynamic>{},
+    this.clinicalData = const <String, dynamic>{},
+    this.paymentData = const <String, dynamic>{},
+    this.customData = const <String, dynamic>{},
+  });
+
+  final Map<String, dynamic> patientData;
+  final Map<String, dynamic> clinicData;
+  final Map<String, dynamic> providerData;
+  final Map<String, dynamic> appointmentData;
+  final Map<String, dynamic> treatmentData;
+  final Map<String, dynamic> clinicalData;
+  final Map<String, dynamic> paymentData;
+  final Map<String, dynamic> customData;
+
+  /// Resolves any dot-notation key across namespaces (e.g. patient.full_name, doctor.name, clinic.name)
+  dynamic resolveValue(String? key) {
+    if (key == null || key.isEmpty) return null;
+    final parts = key.split('.');
+    if (parts.isEmpty) return null;
+
+    final namespace = parts.first.toLowerCase().trim();
+    final remainingParts = parts.skip(1).join('.');
+
+    Map<String, dynamic> targetMap = customData;
+    if (namespace == 'patient') {
+      targetMap = patientData;
+    } else if (namespace == 'clinic') {
+      targetMap = clinicData;
+    } else if (namespace == 'provider' || namespace == 'doctor') {
+      targetMap = providerData;
+    } else if (namespace == 'appointment') {
+      targetMap = appointmentData;
+    } else if (namespace == 'treatment' || namespace == 'treatment_plan' || namespace == 'treatment_request') {
+      targetMap = treatmentData;
+    } else if (namespace == 'clinical') {
+      targetMap = clinicalData;
+    } else if (namespace == 'payment') {
+      targetMap = paymentData;
+    } else if (namespace == 'document' || namespace == 'form') {
+      if (remainingParts == 'current_date' || remainingParts == 'signed_date') {
+        return DateTime.now().toIso8601String().split('T').first;
+      }
+    }
+
+    if (targetMap.containsKey(remainingParts)) {
+      return targetMap[remainingParts];
+    }
+    if (targetMap.containsKey(key)) {
+      return targetMap[key];
+    }
+
+    // Alias mapping for common synonymous keys
+    final aliases = <String, List<String>>{
+      'phone_number': ['phone', 'phoneNumber'],
+      'phone': ['phone_number', 'phoneNumber'],
+      'date_of_birth': ['dob', 'dateOfBirth'],
+      'dob': ['date_of_birth', 'dateOfBirth'],
+      'name': ['full_name', 'fullName', 'treatment_name'],
+      'full_name': ['name', 'fullName'],
+      'treatment_name': ['name', 'treatmentName'],
+    };
+
+    for (final alias in aliases[remainingParts] ?? const <String>[]) {
+      if (targetMap.containsKey(alias)) {
+        return targetMap[alias];
+      }
+    }
+
+    for (final entry in targetMap.entries) {
+      if (entry.key.toLowerCase() == remainingParts.toLowerCase()) {
+        return entry.value;
+      }
+    }
+
+    return null;
+  }
+
+  /// Flattens context maps into `namespace.key -> String` for conditional/template evaluation
+  Map<String, String> toFlatStringMap() {
+    final result = <String, String>{};
+    void addAll(String prefix, Map<String, dynamic> data) {
+      for (final entry in data.entries) {
+        if (entry.value != null) {
+          final key = entry.key.contains('.') ? entry.key : '$prefix.${entry.key}';
+          result[key] = entry.value.toString();
+        }
+      }
+    }
+
+    addAll('patient', patientData);
+    addAll('clinic', clinicData);
+    addAll('provider', providerData);
+    addAll('doctor', providerData);
+    addAll('appointment', appointmentData);
+    addAll('treatment', treatmentData);
+    addAll('clinical', clinicalData);
+    addAll('payment', paymentData);
+    addAll('custom', customData);
+    result['document.signed_date'] =
+        DateTime.now().toIso8601String().split('T').first;
+    return result;
+  }
+
+  FormContextHolder copyWith({
+    Map<String, dynamic>? patientData,
+    Map<String, dynamic>? clinicData,
+    Map<String, dynamic>? providerData,
+    Map<String, dynamic>? appointmentData,
+    Map<String, dynamic>? treatmentData,
+    Map<String, dynamic>? clinicalData,
+    Map<String, dynamic>? paymentData,
+    Map<String, dynamic>? customData,
+  }) {
+    return FormContextHolder(
+      patientData: patientData ?? this.patientData,
+      clinicData: clinicData ?? this.clinicData,
+      providerData: providerData ?? this.providerData,
+      appointmentData: appointmentData ?? this.appointmentData,
+      treatmentData: treatmentData ?? this.treatmentData,
+      clinicalData: clinicalData ?? this.clinicalData,
+      paymentData: paymentData ?? this.paymentData,
+      customData: customData ?? this.customData,
+    );
+  }
+}

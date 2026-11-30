@@ -1,0 +1,2728 @@
+/// Two primary form types in the SkinSync AI MedSpa Ecosystem
+enum FormMainType {
+  consent('consent', 'Consent Forms'),
+  compliance('compliance', 'Compliance Forms');
+
+  const FormMainType(this.value, this.label);
+
+  final String value;
+  final String label;
+
+  static FormMainType fromString(String? val) {
+    return FormMainType.values.firstWhere(
+      (e) => e.value == val?.toLowerCase() || e.name == val?.toLowerCase(),
+      orElse: () => FormMainType.consent,
+    );
+  }
+}
+
+/// Categories grouped under Main Form Types
+enum FormCategory {
+  treatmentConsent(
+    'treatment_consent',
+    'Treatment Consent',
+    FormMainType.consent,
+  ),
+  photographyMedia(
+    'photography_media',
+    'Photography & Media Consent',
+    FormMainType.consent,
+  ),
+  telehealthConsent(
+    'telehealth_consent',
+    'Telehealth Consent',
+    FormMainType.consent,
+  ),
+  patientForms('patient_forms', 'Patient Forms', FormMainType.compliance),
+  patientIntake(
+    'patient_intake',
+    'Patient Intake Form',
+    FormMainType.compliance,
+  ),
+  privacyHipaa('privacy_hipaa', 'Privacy & HIPAA', FormMainType.compliance),
+  otherCompliance(
+    'other_compliance',
+    'Other Compliance Forms',
+    FormMainType.compliance,
+  );
+
+  const FormCategory(this.value, this.label, this.mainType);
+
+  final String value;
+  final String label;
+  final FormMainType mainType;
+
+  static List<FormCategory> forMainType(FormMainType mainType) {
+    return FormCategory.values.where((c) => c.mainType == mainType).toList();
+  }
+
+  static FormCategory fromString(String? val) {
+    if (val == null) {
+      return FormCategory.treatmentConsent;
+    }
+    final lower = val.toLowerCase().trim();
+    return FormCategory.values.firstWhere(
+      (e) => e.value == lower || e.name.toLowerCase() == lower,
+      orElse: () {
+        if (lower.contains('patient') ||
+            lower.contains('intake') ||
+            lower.contains('history')) {
+          return FormCategory.patientForms;
+        } else if (lower.contains('privacy') || lower.contains('hipaa')) {
+          return FormCategory.privacyHipaa;
+        } else if (lower.contains('photo') || lower.contains('media')) {
+          return FormCategory.photographyMedia;
+        } else if (lower.contains('telehealth')) {
+          return FormCategory.telehealthConsent;
+        } else if (lower.contains('compliance')) {
+          return FormCategory.otherCompliance;
+        }
+        return FormCategory.treatmentConsent;
+      },
+    );
+  }
+}
+
+/// Lifecycle status for form definitions
+enum FormStatus {
+  draft('draft', 'Draft'),
+  published('published', 'Published'),
+  archived('archived', 'Archived');
+
+  const FormStatus(this.value, this.label);
+
+  final String value;
+  final String label;
+
+  static FormStatus fromString(String? val) {
+    final v = val?.toLowerCase().trim();
+    if (v == 'active') {
+      return FormStatus.published;
+    }
+    return FormStatus.values.firstWhere(
+      (e) => e.value == v || e.name == v,
+      orElse: () => FormStatus.draft,
+    );
+  }
+}
+
+/// Supported workflow contexts for a Form Template
+enum FormContextType {
+  patient('patient', 'Patient'),
+  clinic('clinic', 'Clinic'),
+  provider('provider', 'Provider'),
+  appointment('appointment', 'Appointment'),
+  treatmentRequest('treatment_request', 'Treatment Request'),
+  treatmentPlan('treatment_plan', 'Treatment Plan'),
+  treatmentSession('treatment_session', 'Treatment Session'),
+  patientOnboarding('patient_onboarding', 'Patient Onboarding'),
+  followUp('follow_up', 'Follow-Up');
+
+  const FormContextType(this.value, this.label);
+
+  final String value;
+  final String label;
+
+  static FormContextType fromString(String? val) {
+    final v = val?.toLowerCase().trim();
+    return FormContextType.values.firstWhere(
+      (e) => e.value == v || e.name.toLowerCase() == v,
+      orElse: () => FormContextType.patient,
+    );
+  }
+}
+
+/// Role-based audience for field & section visibility and edit permissions
+enum FormAudienceRole {
+  patient('patient', 'Patient', 'skinsync_ai'),
+  provider('provider', 'Provider / Practitioner', 'skinsync_clinic'),
+  clinicStaff('clinic_staff', 'Clinic Staff', 'skinsync_clinic_portal'),
+  clinicAdmin('clinic_admin', 'Clinic Admin', 'skinsync_clinic_portal'),
+  superAdmin('super_admin', 'Super Admin', 'skinsync_admin');
+
+  const FormAudienceRole(this.value, this.label, this.appTarget);
+
+  final String value;
+  final String label;
+  final String appTarget;
+
+  static FormAudienceRole fromString(String? val) {
+    final v = val?.toLowerCase().trim();
+    return FormAudienceRole.values.firstWhere(
+      (e) => e.value == v || e.name.toLowerCase() == v,
+      orElse: () => FormAudienceRole.patient,
+    );
+  }
+}
+
+/// Controlled Data Binding Namespaces
+enum FormBindingNamespace {
+  patient('patient', 'Patient Entity (patient.*)'),
+  clinic('clinic', 'Clinic Entity (clinic.*)'),
+  provider('provider', 'Provider / Practitioner (provider.* / doctor.*)'),
+  appointment('appointment', 'Appointment Entity (appointment.*)'),
+  treatmentRequest(
+    'treatment_request',
+    'Treatment Request (treatment_request.*)',
+  ),
+  treatmentPlan('treatment_plan', 'Treatment Plan / Quote (treatment_plan.*)'),
+  treatment('treatment', 'Treatment Catalog & Session (treatment.*)'),
+  product('product', 'Product, Material & Inventory (product.*)'),
+  clinical('clinical', 'Clinical / Medical Record (clinical.*)'),
+  form('form', 'Form / Document Metadata (form.* / document.*)'),
+  custom('custom', 'Custom Template Field (custom.*)');
+
+  const FormBindingNamespace(this.prefix, this.label);
+
+  final String prefix;
+  final String label;
+
+  static FormBindingNamespace fromKey(String? key) {
+    if (key == null || !key.contains('.')) {
+      return FormBindingNamespace.custom;
+    }
+    final prefix = key.split('.').first.toLowerCase().trim();
+    if (prefix == 'doctor') {
+      return FormBindingNamespace.provider;
+    }
+    if (prefix == 'document' || prefix == 'payment') {
+      return FormBindingNamespace.form;
+    }
+    return FormBindingNamespace.values.firstWhere(
+      (e) => e.prefix == prefix || e.name.toLowerCase() == prefix,
+      orElse: () => FormBindingNamespace.custom,
+    );
+  }
+}
+
+/// Data Binding resolution modes
+enum FormBindingMode {
+  autoPopulate(
+    'auto_populate',
+    'Auto-Populate',
+    'Fetch existing data and populate the field.',
+  ),
+  readOnly(
+    'read_only',
+    'Read-Only',
+    'Display existing data without allowing user modification.',
+  ),
+  editable(
+    'editable',
+    'Editable',
+    'Fetch existing data and allow user modification.',
+  ),
+  writeBack(
+    'write_back',
+    'Write-Back',
+    'Save entered value back to the mapped entity field when supported.',
+  ),
+  contextBased(
+    'context_based',
+    'Context-Based',
+    'Resolve dynamically from active appointment/treatment/patient context.',
+  ),
+  customMapping(
+    'custom_mapping',
+    'Custom Mapping',
+    'Map field to a configured backend entity property.',
+  );
+
+  const FormBindingMode(this.value, this.label, this.description);
+
+  final String value;
+  final String label;
+  final String description;
+
+  static FormBindingMode fromString(String? val) {
+    final v = val?.toLowerCase().trim();
+    return FormBindingMode.values.firstWhere(
+      (e) => e.value == v || e.name.toLowerCase() == v,
+      orElse: () => FormBindingMode.autoPopulate,
+    );
+  }
+}
+
+/// Authorized signer role for electronic signatures and initials in MedSpa forms
+enum FormSignerRole {
+  patient('patient', 'Patient'),
+  provider('provider', 'Provider / Practitioner'),
+  clinicWitness('clinic_witness', 'Clinic Witness / Staff'),
+  guardian('guardian', 'Parent / Legal Guardian');
+
+  const FormSignerRole(this.value, this.label);
+
+  final String value;
+  final String label;
+
+  static FormSignerRole fromString(String? val) {
+    final v = val?.toLowerCase().trim();
+    return FormSignerRole.values.firstWhere(
+      (e) => e.value == v || e.name.toLowerCase() == v,
+      orElse: () => FormSignerRole.patient,
+    );
+  }
+}
+
+/// Configurable Catalog Data Source for Treatment, Area, and Product widgets
+enum CatalogDataSource {
+  masterCatalog(
+    'master_catalog',
+    'Master Treatment / Product Catalog',
+    'Retrieve approved items from the Super Admin global master catalog.',
+  ),
+  clinicCatalog(
+    'clinic_catalog',
+    'Clinic-Specific Catalog',
+    'Retrieve active treatments, products, and SKUs enabled for the clinic.',
+  ),
+  contextCatalog(
+    'context_catalog',
+    'Context-Specific (Appointment / Plan)',
+    'Resolve items linked to the active Appointment, Request, or Session.',
+  ),
+  customApproved(
+    'custom_approved',
+    'Custom Approved Options',
+    'Restrict selection to an admin-approved subset of catalog IDs.',
+  );
+
+  const CatalogDataSource(this.value, this.label, this.description);
+
+  final String value;
+  final String label;
+  final String description;
+
+  static CatalogDataSource fromString(String? val) {
+    final v = val?.toLowerCase().trim();
+    return CatalogDataSource.values.firstWhere(
+      (e) => e.value == v || e.name.toLowerCase() == v,
+      orElse: () => CatalogDataSource.masterCatalog,
+    );
+  }
+}
+
+/// Pricing resolution source for Pricing & Financial widgets
+enum PricingSourceType {
+  masterCatalogPrice(
+    'master_catalog_price',
+    'Master Catalog Base Price',
+  ),
+  clinicCatalogPrice(
+    'clinic_catalog_price',
+    'Clinic Tier / Location Price',
+  ),
+  appointmentSessionPrice(
+    'appointment_session_price',
+    'Active Appointment / Treatment Plan Price',
+  ),
+  authorizedOverride(
+    'authorized_override',
+    'Provider / Clinic Admin Authorized Override',
+  );
+
+  const PricingSourceType(this.value, this.label);
+
+  final String value;
+  final String label;
+
+  static PricingSourceType fromString(String? val) {
+    final v = val?.toLowerCase().trim();
+    return PricingSourceType.values.firstWhere(
+      (e) => e.value == v || e.name.toLowerCase() == v,
+      orElse: () => PricingSourceType.clinicCatalogPrice,
+    );
+  }
+}
+
+/// Configuration object for Catalog, Area, Product/Inventory, Pricing & Quote Builder widgets
+class CatalogWidgetConfig {
+  const CatalogWidgetConfig({
+    this.dataSource = CatalogDataSource.masterCatalog,
+    this.pricingSource = PricingSourceType.clinicCatalogPrice,
+    this.subMode = 'selector',
+    this.categoryFilter,
+    this.clinicContextFilter,
+    this.treatmentFilter,
+    this.productTypeFilter,
+    this.isMultiSelect = false,
+    this.searchEnabled = true,
+    this.showName = true,
+    this.showDescription = true,
+    this.showPrice = true,
+    this.showDuration = true,
+    this.showDowntime = true,
+    this.showImage = false,
+    this.showSku = true,
+    this.showAreas = true,
+    this.showProductMaterial = true,
+    this.showLotAndExpiry = true,
+    this.showDiscount = true,
+    this.showEstimatedSessions = true,
+    this.currency = 'USD',
+    this.taxPercentage = 0.0,
+    this.maxDiscountPercent = 25.0,
+    this.lockPriceForPatient = true,
+    this.authorizeInventoryConsumption = false,
+    this.defaultSelectedIds = const <String>[],
+  });
+
+  factory CatalogWidgetConfig.fromJson(Map<String, dynamic> json) {
+    return CatalogWidgetConfig(
+      dataSource: CatalogDataSource.fromString(
+        json['data_source'] as String? ?? json['dataSource'] as String?,
+      ),
+      pricingSource: PricingSourceType.fromString(
+        json['pricing_source'] as String? ?? json['pricingSource'] as String?,
+      ),
+      subMode:
+          json['sub_mode'] as String? ?? json['subMode'] as String? ?? 'selector',
+      categoryFilter:
+          json['category_filter'] as String? ?? json['categoryFilter'] as String?,
+      clinicContextFilter:
+          json['clinic_context'] as String? ?? json['clinicContext'] as String?,
+      treatmentFilter:
+          json['treatment_filter'] as String? ??
+          json['treatmentFilter'] as String?,
+      productTypeFilter:
+          json['product_type_filter'] as String? ??
+          json['productTypeFilter'] as String?,
+      isMultiSelect:
+          json['is_multi_select'] as bool? ??
+          json['isMultiSelect'] as bool? ??
+          false,
+      searchEnabled:
+          json['search_enabled'] as bool? ??
+          json['searchEnabled'] as bool? ??
+          true,
+      showName: json['show_name'] as bool? ?? true,
+      showDescription: json['show_description'] as bool? ?? true,
+      showPrice: json['show_price'] as bool? ?? true,
+      showDuration: json['show_duration'] as bool? ?? true,
+      showDowntime: json['show_downtime'] as bool? ?? true,
+      showImage: json['show_image'] as bool? ?? false,
+      showSku: json['show_sku'] as bool? ?? true,
+      showAreas: json['show_areas'] as bool? ?? true,
+      showProductMaterial: json['show_product_material'] as bool? ?? true,
+      showLotAndExpiry: json['show_lot_and_expiry'] as bool? ?? true,
+      showDiscount: json['show_discount'] as bool? ?? true,
+      showEstimatedSessions: json['show_estimated_sessions'] as bool? ?? true,
+      currency: json['currency'] as String? ?? 'USD',
+      taxPercentage: (json['tax_percentage'] as num?)?.toDouble() ?? 0.0,
+      maxDiscountPercent:
+          (json['max_discount_percent'] as num?)?.toDouble() ?? 25.0,
+      lockPriceForPatient: json['lock_price_for_patient'] as bool? ?? true,
+      authorizeInventoryConsumption:
+          json['authorize_inventory_consumption'] as bool? ?? false,
+      defaultSelectedIds:
+          (json['default_selected_ids'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const <String>[],
+    );
+  }
+
+  final CatalogDataSource dataSource;
+  final PricingSourceType pricingSource;
+  final String subMode;
+  final String? categoryFilter;
+  final String? clinicContextFilter;
+  final String? treatmentFilter;
+  final String? productTypeFilter;
+  final bool isMultiSelect;
+  final bool searchEnabled;
+  final bool showName;
+  final bool showDescription;
+  final bool showPrice;
+  final bool showDuration;
+  final bool showDowntime;
+  final bool showImage;
+  final bool showSku;
+  final bool showAreas;
+  final bool showProductMaterial;
+  final bool showLotAndExpiry;
+  final bool showDiscount;
+  final bool showEstimatedSessions;
+  final String currency;
+  final double taxPercentage;
+  final double maxDiscountPercent;
+  final bool lockPriceForPatient;
+  final bool authorizeInventoryConsumption;
+  final List<String> defaultSelectedIds;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'data_source': dataSource.value,
+    'pricing_source': pricingSource.value,
+    'sub_mode': subMode,
+    if (categoryFilter != null && categoryFilter!.isNotEmpty)
+      'category_filter': categoryFilter,
+    if (clinicContextFilter != null && clinicContextFilter!.isNotEmpty)
+      'clinic_context': clinicContextFilter,
+    if (treatmentFilter != null && treatmentFilter!.isNotEmpty)
+      'treatment_filter': treatmentFilter,
+    if (productTypeFilter != null && productTypeFilter!.isNotEmpty)
+      'product_type_filter': productTypeFilter,
+    'is_multi_select': isMultiSelect,
+    'search_enabled': searchEnabled,
+    'show_name': showName,
+    'show_description': showDescription,
+    'show_price': showPrice,
+    'show_duration': showDuration,
+    'show_downtime': showDowntime,
+    'show_image': showImage,
+    'show_sku': showSku,
+    'show_areas': showAreas,
+    'show_product_material': showProductMaterial,
+    'show_lot_and_expiry': showLotAndExpiry,
+    'show_discount': showDiscount,
+    'show_estimated_sessions': showEstimatedSessions,
+    'currency': currency,
+    'tax_percentage': taxPercentage,
+    'max_discount_percent': maxDiscountPercent,
+    'lock_price_for_patient': lockPriceForPatient,
+    'authorize_inventory_consumption': authorizeInventoryConsumption,
+    if (defaultSelectedIds.isNotEmpty)
+      'default_selected_ids': defaultSelectedIds,
+  };
+
+  CatalogWidgetConfig copyWith({
+    CatalogDataSource? dataSource,
+    PricingSourceType? pricingSource,
+    String? subMode,
+    String? categoryFilter,
+    String? clinicContextFilter,
+    String? treatmentFilter,
+    String? productTypeFilter,
+    bool? isMultiSelect,
+    bool? searchEnabled,
+    bool? showName,
+    bool? showDescription,
+    bool? showPrice,
+    bool? showDuration,
+    bool? showDowntime,
+    bool? showImage,
+    bool? showSku,
+    bool? showAreas,
+    bool? showProductMaterial,
+    bool? showLotAndExpiry,
+    bool? showDiscount,
+    bool? showEstimatedSessions,
+    String? currency,
+    double? taxPercentage,
+    double? maxDiscountPercent,
+    bool? lockPriceForPatient,
+    bool? authorizeInventoryConsumption,
+    List<String>? defaultSelectedIds,
+    bool clearCategoryFilter = false,
+    bool clearTreatmentFilter = false,
+  }) {
+    return CatalogWidgetConfig(
+      dataSource: dataSource ?? this.dataSource,
+      pricingSource: pricingSource ?? this.pricingSource,
+      subMode: subMode ?? this.subMode,
+      categoryFilter: clearCategoryFilter
+          ? null
+          : (categoryFilter ?? this.categoryFilter),
+      clinicContextFilter: clinicContextFilter ?? this.clinicContextFilter,
+      treatmentFilter: clearTreatmentFilter
+          ? null
+          : (treatmentFilter ?? this.treatmentFilter),
+      productTypeFilter: productTypeFilter ?? this.productTypeFilter,
+      isMultiSelect: isMultiSelect ?? this.isMultiSelect,
+      searchEnabled: searchEnabled ?? this.searchEnabled,
+      showName: showName ?? this.showName,
+      showDescription: showDescription ?? this.showDescription,
+      showPrice: showPrice ?? this.showPrice,
+      showDuration: showDuration ?? this.showDuration,
+      showDowntime: showDowntime ?? this.showDowntime,
+      showImage: showImage ?? this.showImage,
+      showSku: showSku ?? this.showSku,
+      showAreas: showAreas ?? this.showAreas,
+      showProductMaterial: showProductMaterial ?? this.showProductMaterial,
+      showLotAndExpiry: showLotAndExpiry ?? this.showLotAndExpiry,
+      showDiscount: showDiscount ?? this.showDiscount,
+      showEstimatedSessions:
+          showEstimatedSessions ?? this.showEstimatedSessions,
+      currency: currency ?? this.currency,
+      taxPercentage: taxPercentage ?? this.taxPercentage,
+      maxDiscountPercent: maxDiscountPercent ?? this.maxDiscountPercent,
+      lockPriceForPatient: lockPriceForPatient ?? this.lockPriceForPatient,
+      authorizeInventoryConsumption:
+          authorizeInventoryConsumption ?? this.authorizeInventoryConsumption,
+      defaultSelectedIds: defaultSelectedIds ?? this.defaultSelectedIds,
+    );
+  }
+}
+
+/// Structured line item for the Composite Treatment Plan / Quote Builder widget
+class TreatmentPlanLineItemModel {
+  const TreatmentPlanLineItemModel({
+    required this.lineId,
+    required this.treatmentId,
+    required this.treatmentName,
+    this.treatmentSku = '',
+    this.categoryName = 'Aesthetic Treatment',
+    this.areaIds = const <String>[],
+    this.areaNames = const <String>[],
+    this.productId,
+    this.productName,
+    this.productSku,
+    this.lotNumber,
+    this.expirationDate,
+    this.quantity = 1,
+    this.unit = 'Session',
+    this.unitPrice = 45000,
+    this.discountAmount = 0,
+    this.estimatedSessions = 1,
+    this.durationMinutes = 45,
+    this.downtimeLevel = 'Level 1 — Mild (1–2 Days)',
+    this.notes = '',
+  });
+
+  factory TreatmentPlanLineItemModel.fromJson(Map<String, dynamic> json) {
+    return TreatmentPlanLineItemModel(
+      lineId: json['line_id']?.toString() ?? 'line_1',
+      treatmentId: json['treatment_id']?.toString() ?? 'TRT-101',
+      treatmentName:
+          json['treatment_name'] as String? ??
+          'Botox Neurotoxin Facial Rejuvenation',
+      treatmentSku: json['treatment_sku'] as String? ?? 'TRT-BTX-001',
+      categoryName:
+          json['category_name'] as String? ?? 'Injectables & Neurotoxins',
+      areaIds:
+          (json['area_ids'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const <String>[],
+      areaNames:
+          (json['area_names'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const <String>[],
+      productId: json['product_id']?.toString(),
+      productName: json['product_name'] as String?,
+      productSku: json['product_sku'] as String?,
+      lotNumber: json['lot_number'] as String?,
+      expirationDate: json['expiration_date'] as String?,
+      quantity: (json['quantity'] as num?)?.toDouble() ?? 1,
+      unit: json['unit'] as String? ?? 'Units',
+      unitPrice: (json['unit_price'] as num?)?.toDouble() ?? 45000,
+      discountAmount: (json['discount_amount'] as num?)?.toDouble() ?? 0,
+      estimatedSessions: (json['estimated_sessions'] as num?)?.toInt() ?? 1,
+      durationMinutes: (json['duration_minutes'] as num?)?.toInt() ?? 45,
+      downtimeLevel:
+          json['downtime_level'] as String? ?? 'Level 1 — Mild (1–2 Days)',
+      notes: json['notes'] as String? ?? '',
+    );
+  }
+
+  final String lineId;
+  final String treatmentId;
+  final String treatmentName;
+  final String treatmentSku;
+  final String categoryName;
+  final List<String> areaIds;
+  final List<String> areaNames;
+  final String? productId;
+  final String? productName;
+  final String? productSku;
+  final String? lotNumber;
+  final String? expirationDate;
+  final double quantity;
+  final String unit;
+  final double unitPrice;
+  final double discountAmount;
+  final int estimatedSessions;
+  final int durationMinutes;
+  final String downtimeLevel;
+  final String notes;
+
+  double get grossTotal => quantity * unitPrice;
+
+  double get lineTotal => (grossTotal - discountAmount).clamp(0, double.infinity);
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'line_id': lineId,
+    'treatment_id': treatmentId,
+    'treatment_name': treatmentName,
+    'treatment_sku': treatmentSku,
+    'category_name': categoryName,
+    'area_ids': areaIds,
+    'area_names': areaNames,
+    if (productId != null) 'product_id': productId,
+    if (productName != null) 'product_name': productName,
+    if (productSku != null) 'product_sku': productSku,
+    if (lotNumber != null) 'lot_number': lotNumber,
+    if (expirationDate != null) 'expiration_date': expirationDate,
+    'quantity': quantity,
+    'unit': unit,
+    'unit_price': unitPrice,
+    'discount_amount': discountAmount,
+    'line_total': lineTotal,
+    'estimated_sessions': estimatedSessions,
+    'duration_minutes': durationMinutes,
+    'downtime_level': downtimeLevel,
+    'notes': notes,
+  };
+
+  TreatmentPlanLineItemModel copyWith({
+    String? lineId,
+    String? treatmentId,
+    String? treatmentName,
+    String? treatmentSku,
+    String? categoryName,
+    List<String>? areaIds,
+    List<String>? areaNames,
+    String? productId,
+    String? productName,
+    String? productSku,
+    String? lotNumber,
+    String? expirationDate,
+    double? quantity,
+    String? unit,
+    double? unitPrice,
+    double? discountAmount,
+    int? estimatedSessions,
+    int? durationMinutes,
+    String? downtimeLevel,
+    String? notes,
+  }) {
+    return TreatmentPlanLineItemModel(
+      lineId: lineId ?? this.lineId,
+      treatmentId: treatmentId ?? this.treatmentId,
+      treatmentName: treatmentName ?? this.treatmentName,
+      treatmentSku: treatmentSku ?? this.treatmentSku,
+      categoryName: categoryName ?? this.categoryName,
+      areaIds: areaIds ?? this.areaIds,
+      areaNames: areaNames ?? this.areaNames,
+      productId: productId ?? this.productId,
+      productName: productName ?? this.productName,
+      productSku: productSku ?? this.productSku,
+      lotNumber: lotNumber ?? this.lotNumber,
+      expirationDate: expirationDate ?? this.expirationDate,
+      quantity: quantity ?? this.quantity,
+      unit: unit ?? this.unit,
+      unitPrice: unitPrice ?? this.unitPrice,
+      discountAmount: discountAmount ?? this.discountAmount,
+      estimatedSessions: estimatedSessions ?? this.estimatedSessions,
+      durationMinutes: durationMinutes ?? this.durationMinutes,
+      downtimeLevel: downtimeLevel ?? this.downtimeLevel,
+      notes: notes ?? this.notes,
+    );
+  }
+}
+
+/// Dynamic Field Types supported across SkinSync AI Apps
+enum FormDynamicFieldType {
+  shortText('short_text', 'Text Field'),
+  longText('long_text', 'Text Area'),
+  email('email', 'Email Field'),
+  phone('phone', 'Phone Field'),
+  date('date', 'Date Picker'),
+  dateTime('date_time', 'Date & Time Picker'),
+  time('time', 'Time Picker'),
+  number('number', 'Number Field'),
+  url('url', 'URL Field'),
+  address('address', 'Address Widget'),
+  singleSelect('single_select', 'Dropdown'),
+  multiSelect('multi_select', 'Multi-Select Dropdown'),
+  radioButton('radio_button', 'Radio Buttons'),
+  singleCheckbox('single_checkbox', 'Consent Checkbox'),
+  multiCheckbox('multi_checkbox', 'Checkboxes'),
+  toggleSwitch('toggle_switch', 'Toggle Switch'),
+  yesNo('yes_no', 'Yes/No Widget'),
+  divider('divider', 'Divider'),
+  sectionHeading('section_heading', 'Section Header'),
+  instructionalText('instructional_text', 'Instructional Text'),
+  alertBlock('alert_block', 'Information / Alert Block'),
+  legalClause('legal_clause', 'Consent Paragraph / Legal Clause'),
+  initials('initials', 'Initials Box'),
+  patientProfile('patient_profile', 'Data-Bound Entity Field'),
+  signature('signature', 'Electronic Signature'),
+  fileUpload('file_upload', 'Photo / Document / Media Upload'),
+  fitzpatrickScale('fitzpatrick_scale', 'Fitzpatrick Skin Type (I–VI)'),
+  painComfortScale('pain_comfort_scale', 'Pain / Sensitivity Scale (0–10)'),
+  vitalsGroup('vitals_group', 'Clinical Vitals Block'),
+  anatomicalMapping('anatomical_mapping', 'Facial / Body Treatment Mapping'),
+  repeatableList('repeatable_list', 'Repeatable Clinical / Medication List'),
+  mediaInstruction('media_instruction', 'Image / Video / PDF Instruction'),
+  appointmentTreatments(
+    'appointment_treatments',
+    'Appointment Treatments Summary',
+  ),
+  appointmentTreatmentsTable(
+    'appointment_treatments_table',
+    'Treatment & Pricing Breakdown Table',
+  ),
+  treatmentCatalogSelector(
+    'treatment_catalog_selector',
+    'Treatment Catalog Selector',
+  ),
+  treatmentDetailCard(
+    'treatment_detail_card',
+    'Treatment Detail & Comparison Card',
+  ),
+  treatmentAreaSelector(
+    'treatment_area_selector',
+    'Treatment Area & Anatomical Selector',
+  ),
+  productInventorySelector(
+    'product_inventory_selector',
+    'Product, Material & SKU Selector',
+  ),
+  productUsageRecord(
+    'product_usage_record',
+    'Product Lot, Expiry & Usage Record',
+  ),
+  pricingFinancialField(
+    'pricing_financial_field',
+    'Pricing & Financial Calculation Widget',
+  ),
+  treatmentPlanQuoteBuilder(
+    'treatment_plan_quote_builder',
+    'Treatment Plan / Quote Builder',
+  ),
+  dynamicDataTable(
+    'dynamic_data_table',
+    'Dynamic Data Table & Record Listing',
+  );
+
+  const FormDynamicFieldType(this.value, this.label);
+
+  final String value;
+  final String label;
+
+  static FormDynamicFieldType fromString(String? val) {
+    final v = val?.toLowerCase().trim();
+    switch (v) {
+      case 'checkbox':
+        return FormDynamicFieldType.singleCheckbox;
+      case 'heading':
+        return FormDynamicFieldType.sectionHeading;
+      case 'decimal':
+        return FormDynamicFieldType.number;
+      case 'photo_gallery':
+        return FormDynamicFieldType.fileUpload;
+      case 'treatment_selector':
+        return FormDynamicFieldType.treatmentCatalogSelector;
+      case 'treatment_area':
+        return FormDynamicFieldType.treatmentAreaSelector;
+      case 'product_selector':
+        return FormDynamicFieldType.productInventorySelector;
+      case 'pricing_summary':
+        return FormDynamicFieldType.pricingFinancialField;
+      case 'dynamic_table':
+        return FormDynamicFieldType.dynamicDataTable;
+    }
+    return FormDynamicFieldType.values.firstWhere(
+      (e) => e.value == v || e.name.toLowerCase() == v,
+      orElse: () => FormDynamicFieldType.shortText,
+    );
+  }
+
+  bool get supportsOptions =>
+      this == FormDynamicFieldType.singleSelect ||
+      this == FormDynamicFieldType.multiSelect ||
+      this == FormDynamicFieldType.radioButton ||
+      this == FormDynamicFieldType.multiCheckbox ||
+      this == FormDynamicFieldType.yesNo ||
+      this == FormDynamicFieldType.anatomicalMapping ||
+      this == FormDynamicFieldType.treatmentAreaSelector;
+
+  bool get supportsContraindicationAlerts =>
+      this == FormDynamicFieldType.yesNo ||
+      this == FormDynamicFieldType.radioButton ||
+      this == FormDynamicFieldType.singleSelect ||
+      this == FormDynamicFieldType.multiSelect ||
+      this == FormDynamicFieldType.multiCheckbox ||
+      this == FormDynamicFieldType.singleCheckbox ||
+      this == FormDynamicFieldType.toggleSwitch;
+
+  bool get isCatalogOrFinancialWidget =>
+      this == FormDynamicFieldType.treatmentCatalogSelector ||
+      this == FormDynamicFieldType.treatmentDetailCard ||
+      this == FormDynamicFieldType.treatmentAreaSelector ||
+      this == FormDynamicFieldType.productInventorySelector ||
+      this == FormDynamicFieldType.productUsageRecord ||
+      this == FormDynamicFieldType.pricingFinancialField ||
+      this == FormDynamicFieldType.treatmentPlanQuoteBuilder ||
+      this == FormDynamicFieldType.dynamicDataTable;
+
+  bool get isDisplayOnlyLayout =>
+      this == FormDynamicFieldType.divider ||
+      this == FormDynamicFieldType.sectionHeading ||
+      this == FormDynamicFieldType.instructionalText ||
+      this == FormDynamicFieldType.alertBlock ||
+      this == FormDynamicFieldType.mediaInstruction;
+}
+
+/// Explicit mapping keys across all 10 conceptual namespaces
+enum PatientProfileKey {
+  // 1. Patient Entity (patient.*)
+  patientId('patient.id', 'Patient: Unique ID', 'Patient'),
+  fullName('patient.full_name', 'Patient: Full Name', 'Patient'),
+  firstName('patient.first_name', 'Patient: First Name', 'Patient'),
+  lastName('patient.last_name', 'Patient: Last Name', 'Patient'),
+  dateOfBirth('patient.date_of_birth', 'Patient: Date of Birth', 'Patient'),
+  patientAge('patient.age', 'Patient: Age (Derived from DOB)', 'Patient'),
+  patientGender('patient.gender', 'Patient: Gender', 'Patient'),
+  email('patient.email', 'Patient: Email Address', 'Patient'),
+  phoneNumber('patient.phone_number', 'Patient: Phone Number', 'Patient'),
+  address('patient.address', 'Patient: Address', 'Patient'),
+  title('patient.title', 'Patient: Title (Mr/Ms/Dr)', 'Patient'),
+  location('patient.location', 'Patient: Location/City', 'Patient'),
+  country('patient.country', 'Patient: Country', 'Patient'),
+  patientEmergencyContact(
+    'patient.emergency_contact',
+    'Patient: Emergency Contact',
+    'Patient',
+  ),
+  patientKnownAllergies(
+    'patient.known_allergies',
+    'Patient: Known Allergies',
+    'Patient',
+  ),
+
+  // 2. Clinical & Medical Entity (clinical.*)
+  clinicalMedicalHistory(
+    'clinical.medical_history',
+    'Clinical: Medical History Summary',
+    'Clinical',
+  ),
+  clinicalAllergies('clinical.allergies', 'Clinical: Allergies', 'Clinical'),
+  clinicalMedications(
+    'clinical.medications',
+    'Clinical: Active Medications',
+    'Clinical',
+  ),
+  clinicalConditions(
+    'clinical.conditions',
+    'Clinical: Medical Conditions',
+    'Clinical',
+  ),
+  clinicalPreviousSurgeries(
+    'clinical.previous_surgeries',
+    'Clinical: Previous Surgeries',
+    'Clinical',
+  ),
+  clinicalPregnancyNursing(
+    'clinical.pregnancy_nursing',
+    'Clinical: Pregnancy / Nursing Status',
+    'Clinical',
+  ),
+  clinicalSkinType('clinical.skin_type', 'Clinical: Skin Type', 'Clinical'),
+  clinicalFitzpatrick(
+    'clinical.fitzpatrick_type',
+    'Clinical: Fitzpatrick Phototype',
+    'Clinical',
+  ),
+  clinicalSkinConcerns(
+    'clinical.skin_concerns',
+    'Clinical: Primary Skin Concerns',
+    'Clinical',
+  ),
+  clinicalVitals('clinical.vitals', 'Clinical: Patient Vitals', 'Clinical'),
+  clinicalDiagnosis(
+    'clinical.diagnosis',
+    'Clinical: Provider Diagnosis / Assessment',
+    'Clinical',
+  ),
+
+  // 3. Provider / Practitioner Entity (provider.* & doctor.*)
+  providerId('provider.id', 'Provider: Unique ID', 'Provider'),
+  doctorName('doctor.name', 'Provider: Full Name', 'Provider'),
+  doctorRole('doctor.role', 'Provider: Clinical Role', 'Provider'),
+  doctorLicenseNumber(
+    'doctor.license_number',
+    'Provider: Medical License / NPI',
+    'Provider',
+  ),
+  doctorEmail('doctor.email', 'Provider: Email', 'Provider'),
+  doctorPhone('doctor.phone', 'Provider: Phone Number', 'Provider'),
+  doctorSpecialization(
+    'doctor.specialization',
+    'Provider: Specialization',
+    'Provider',
+  ),
+  doctorQualifications(
+    'doctor.qualifications',
+    'Provider: Credentials & Qualifications',
+    'Provider',
+  ),
+  doctorFee('doctor.consultation_fee', 'Provider: Consultation Fee', 'Provider'),
+
+  // 4. Clinic Entity (clinic.*)
+  clinicId('clinic.id', 'Clinic: Unique ID', 'Clinic'),
+  clinicName('clinic.name', 'Clinic: Name', 'Clinic'),
+  clinicRegistrationNumber(
+    'clinic.registration_number',
+    'Clinic: Registration / License No.',
+    'Clinic',
+  ),
+  clinicEmail('clinic.email', 'Clinic: Email', 'Clinic'),
+  clinicPhone('clinic.phone', 'Clinic: Contact Phone', 'Clinic'),
+  clinicAddress('clinic.address', 'Clinic: Full Address', 'Clinic'),
+  clinicPricingTier(
+    'clinic.pricing',
+    'Clinic: Active Pricing Catalog Tier',
+    'Clinic',
+  ),
+
+  // 5. Appointment Entity (appointment.*)
+  appointmentId('appointment.id', 'Appointment: Unique ID', 'Appointment'),
+  appointmentKey(
+    'appointment.appointment_key',
+    'Appointment: Reference Key',
+    'Appointment',
+  ),
+  appointmentMode(
+    'appointment.mode',
+    'Appointment: Mode (In-Clinic / Telehealth)',
+    'Appointment',
+  ),
+  appointmentType('appointment.type', 'Appointment: Type', 'Appointment'),
+  appointmentStatus('appointment.status', 'Appointment: Status', 'Appointment'),
+  appointmentDate('appointment.date', 'Appointment: Date', 'Appointment'),
+  appointmentStartTime(
+    'appointment.start_time',
+    'Appointment: Start Time',
+    'Appointment',
+  ),
+  appointmentEndTime(
+    'appointment.end_time',
+    'Appointment: End Time',
+    'Appointment',
+  ),
+  appointmentCustomMessage(
+    'appointment.custom_message',
+    'Appointment: Custom Instructions',
+    'Appointment',
+  ),
+  appointmentTreatments(
+    'appointment.treatments',
+    'Appointment: Linked Catalog Treatments',
+    'Appointment',
+  ),
+
+  // 6. Treatment Catalog & Session (treatment.*)
+  treatmentId('treatment.id', 'Treatment: Catalog ID', 'Treatment'),
+  treatmentCategoryId(
+    'treatment.category_id',
+    'Treatment: Category ID',
+    'Treatment',
+  ),
+  treatmentCategory(
+    'treatment.category',
+    'Treatment: Category Name',
+    'Treatment',
+  ),
+  treatmentName('treatment.treatment_name', 'Treatment: Name', 'Treatment'),
+  treatmentSku('treatment.sku', 'Treatment: Global SKU', 'Treatment'),
+  treatmentDescription(
+    'treatment.description',
+    'Treatment: Clinical Description',
+    'Treatment',
+  ),
+  treatmentPrice('treatment.price', 'Treatment: Catalog Price', 'Treatment'),
+  treatmentDuration(
+    'treatment.duration',
+    'Treatment: Duration (Minutes)',
+    'Treatment',
+  ),
+  treatmentAreas(
+    'treatment.areas',
+    'Treatment: Selected Anatomical Areas (IDs & SKUs)',
+    'Treatment',
+  ),
+  sessionName('treatment.session_name', 'Treatment: Session Name', 'Treatment'),
+  areaName('treatment.area_name', 'Treatment: Target Area Label', 'Treatment'),
+  treatmentLotNumber(
+    'treatment.lot_number',
+    'Treatment: Product / Batch Lot No.',
+    'Treatment',
+  ),
+  treatmentDosageUnits(
+    'treatment.dosage_units',
+    'Treatment: Dosage / Units',
+    'Treatment',
+  ),
+  treatmentCost('treatment.treatment_cost', 'Treatment: Cost', 'Treatment'),
+  treatmentDowntimeLevel(
+    'treatment.downtime_level',
+    'Treatment: Downtime Level',
+    'Treatment',
+  ),
+  treatmentsSummary(
+    'appointment.treatments_summary',
+    'Appointment: Treatments & Pricing Breakdown',
+    'Treatment',
+  ),
+
+  // 7. Products, Materials & Inventory (product.*)
+  productId('product.id', 'Product: Catalog ID', 'Products & Inventory'),
+  productName('product.name', 'Product: Name & Brand', 'Products & Inventory'),
+  productSku('product.sku', 'Product: Global SKU', 'Products & Inventory'),
+  productPrice(
+    'product.price',
+    'Product: Unit Billable Price',
+    'Products & Inventory',
+  ),
+  productUnit(
+    'product.unit',
+    'Product: Unit (Units / mL / Syringe / Vial)',
+    'Products & Inventory',
+  ),
+  productLotNumber(
+    'product.lot_number',
+    'Product: Batch / Lot Number',
+    'Products & Inventory',
+  ),
+  productExpirationDate(
+    'product.expiration_date',
+    'Product: Expiration Date',
+    'Products & Inventory',
+  ),
+  productQuantity(
+    'product.quantity',
+    'Product: Consumed / Planned Quantity',
+    'Products & Inventory',
+  ),
+
+  // 8. Treatment Request & Composite Treatment Plan / Quote
+  treatmentRequestDetails(
+    'treatment_request.details',
+    'Treatment Request: Requested Summary',
+    'Treatment Plan & Quote',
+  ),
+  treatmentPlanDetails(
+    'treatment_plan.details',
+    'Treatment Plan: Prescribed Plan',
+    'Treatment Plan & Quote',
+  ),
+  treatmentPlanItems(
+    'treatment_plan.items',
+    'Treatment Plan: Line Items (Treatments, Areas, Products, Pricing)',
+    'Treatment Plan & Quote',
+  ),
+  treatmentPlanSubtotal(
+    'treatment_plan.subtotal',
+    'Treatment Plan: Subtotal',
+    'Treatment Plan & Quote',
+  ),
+  treatmentPlanTotal(
+    'treatment_plan.total',
+    'Treatment Plan: Final Total',
+    'Treatment Plan & Quote',
+  ),
+
+  // 9. Payment & Financials (payment.*)
+  paymentType(
+    'payment.payment_type',
+    'Payment: Type (Cash/Card)',
+    'Financials',
+  ),
+  paymentStatus(
+    'payment.payment_status',
+    'Payment: Status (Paid)',
+    'Financials',
+  ),
+  amountPaid('payment.amount_paid', 'Payment: Amount Paid', 'Financials'),
+  payable('payment.payable', 'Payment: Total Payable', 'Financials'),
+  discount('payment.discount', 'Payment: Discount', 'Financials'),
+
+  // 10. Form & Document Metadata (form.* / document.*)
+  documentSignedDate(
+    'document.signed_date',
+    'Document: Signed Timestamp',
+    'Document',
+  ),
+  documentSignatureAudit(
+    'document.signature_audit',
+    'Document: E-Signature Audit Hash & IP',
+    'Document',
+  );
+
+  const PatientProfileKey(this.key, this.label, this.group);
+
+  final String key;
+  final String label;
+  final String group;
+
+  static PatientProfileKey? fromKey(String? key) {
+    if (key == null) {
+      return null;
+    }
+    final lower = key.toLowerCase().trim();
+    for (final candidate in PatientProfileKey.values) {
+      if (candidate.key == lower ||
+          candidate.key == key ||
+          candidate.name.toLowerCase() == lower) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  static Map<String, List<PatientProfileKey>> get groupedKeys {
+    final map = <String, List<PatientProfileKey>>{};
+    for (final k in PatientProfileKey.values) {
+      map.putIfAbsent(k.group, () => <PatientProfileKey>[]).add(k);
+    }
+    return map;
+  }
+
+  /// Returns sample value from Appointment / Entity / Catalog DTOs for preview evaluation
+  String get sampleValue {
+    switch (this) {
+      case PatientProfileKey.patientId:
+        return 'PAT-2026-0419';
+      case PatientProfileKey.fullName:
+        return 'Sarah Johnson';
+      case PatientProfileKey.firstName:
+        return 'Sarah';
+      case PatientProfileKey.lastName:
+        return 'Johnson';
+      case PatientProfileKey.dateOfBirth:
+        return '1995-08-12';
+      case PatientProfileKey.patientAge:
+        return '31 Years';
+      case PatientProfileKey.patientGender:
+        return 'Female';
+      case PatientProfileKey.email:
+        return 'sarah.johnson@example.com';
+      case PatientProfileKey.phoneNumber:
+        return '+1 (555) 234-5678';
+      case PatientProfileKey.address:
+        return '742 Evergreen Terrace, Beverly Hills, CA 90210';
+      case PatientProfileKey.title:
+        return 'Ms.';
+      case PatientProfileKey.location:
+        return 'Beverly Hills, CA';
+      case PatientProfileKey.country:
+        return 'United States';
+      case PatientProfileKey.patientEmergencyContact:
+        return 'Michael Johnson (+1 555-987-6543)';
+      case PatientProfileKey.patientKnownAllergies:
+        return 'No Known Drug or Latex Allergies';
+      case PatientProfileKey.clinicalMedicalHistory:
+        return 'No history of keloids, bleeding disorders, or autoimmune disease.';
+      case PatientProfileKey.clinicalAllergies:
+        return 'None reported (NKDA)';
+      case PatientProfileKey.clinicalMedications:
+        return 'Multivitamin daily';
+      case PatientProfileKey.clinicalConditions:
+        return 'Mild dynamic glabellar & forehead rhytids';
+      case PatientProfileKey.clinicalPreviousSurgeries:
+        return 'None';
+      case PatientProfileKey.clinicalPregnancyNursing:
+        return 'No';
+      case PatientProfileKey.clinicalSkinType:
+        return 'Combination / Normal';
+      case PatientProfileKey.clinicalFitzpatrick:
+        return 'Type II — Fair (Burns easily, tans minimally)';
+      case PatientProfileKey.clinicalSkinConcerns:
+        return 'Dynamic forehead lines, periorbital crow\'s feet';
+      case PatientProfileKey.clinicalVitals:
+        return 'BP: 118/76 mmHg • HR: 72 bpm • Temp: 98.4 °F';
+      case PatientProfileKey.clinicalDiagnosis:
+        return 'Glogau Type II Dynamic Facial Rhytids suitable for Neurotoxin';
+      case PatientProfileKey.providerId:
+        return 'PRV-2026-008';
+      case PatientProfileKey.doctorName:
+        return 'Dr. Jessica Taylor, M.D.';
+      case PatientProfileKey.doctorRole:
+        return 'Board-Certified Dermatologist';
+      case PatientProfileKey.doctorLicenseNumber:
+        return 'MD-CA-94820';
+      case PatientProfileKey.doctorEmail:
+        return 'dr.taylor@beverlyhillsmedspa.com';
+      case PatientProfileKey.doctorPhone:
+        return '+1 (555) 876-5432';
+      case PatientProfileKey.doctorSpecialization:
+        return 'Aesthetic Dermatology & Laser Surgery';
+      case PatientProfileKey.doctorQualifications:
+        return 'M.D., FAAD (Board-Certified Dermatologist)';
+      case PatientProfileKey.doctorFee:
+        return '\$150';
+      case PatientProfileKey.clinicId:
+        return 'CLN-BH-01';
+      case PatientProfileKey.clinicName:
+        return 'Beverly Hills Aesthetics & MedSpa';
+      case PatientProfileKey.clinicRegistrationNumber:
+        return 'MEDSPA-CA-2026';
+      case PatientProfileKey.clinicEmail:
+        return 'concierge@beverlyhillsmedspa.com';
+      case PatientProfileKey.clinicPhone:
+        return '+1 (555) 321-7654';
+      case PatientProfileKey.clinicAddress:
+        return '9454 Wilshire Blvd, Beverly Hills, CA 90212';
+      case PatientProfileKey.clinicPricingTier:
+        return 'Flagship Tier A (Beverly Hills)';
+      case PatientProfileKey.appointmentId:
+        return 'APT-2026-9876';
+      case PatientProfileKey.appointmentKey:
+        return 'APT-2026-9876';
+      case PatientProfileKey.appointmentMode:
+        return 'In-Clinic Procedure';
+      case PatientProfileKey.appointmentType:
+        return 'Aesthetic Treatment Session';
+      case PatientProfileKey.appointmentStatus:
+        return 'Confirmed';
+      case PatientProfileKey.appointmentDate:
+        return 'Nov 29, 2026';
+      case PatientProfileKey.appointmentStartTime:
+        return '11:00 AM';
+      case PatientProfileKey.appointmentEndTime:
+        return '11:45 AM';
+      case PatientProfileKey.appointmentCustomMessage:
+        return 'Please arrive 10 minutes early with clean, makeup-free skin.';
+      case PatientProfileKey.appointmentTreatments:
+        return 'Botox Neurotoxin Facial Rejuvenation (TRT-BTX-001)';
+      case PatientProfileKey.treatmentId:
+        return 'TRT-101';
+      case PatientProfileKey.treatmentCategoryId:
+        return 'CAT-INJ-01';
+      case PatientProfileKey.treatmentCategory:
+        return 'Injectables & Neurotoxins';
+      case PatientProfileKey.treatmentName:
+        return 'Botox Neurotoxin Facial Rejuvenation';
+      case PatientProfileKey.treatmentSku:
+        return 'TRT-BTX-001';
+      case PatientProfileKey.treatmentDescription:
+        return 'FDA-approved botulinum toxin type A rejuvenation for dynamic upper-face lines.';
+      case PatientProfileKey.treatmentPrice:
+        return '\$450';
+      case PatientProfileKey.treatmentDuration:
+        return '45 Mins';
+      case PatientProfileKey.treatmentAreas:
+        return 'AREA-FACE-FRN (Forehead / Frontalis), AREA-FACE-GLB (Glabella), AREA-FACE-CRW (Crow\'s Feet)';
+      case PatientProfileKey.sessionName:
+        return 'Session 1';
+      case PatientProfileKey.areaName:
+        return 'Forehead & Crow\'s Feet';
+      case PatientProfileKey.treatmentLotNumber:
+        return 'LOT-BTX-2026-C89 (Exp: 08/2027)';
+      case PatientProfileKey.treatmentDosageUnits:
+        return '36 Units';
+      case PatientProfileKey.treatmentCost:
+        return '\$450';
+      case PatientProfileKey.treatmentDowntimeLevel:
+        return 'Level 1 — Mild (1–2 Days)';
+      case PatientProfileKey.treatmentsSummary:
+        return 'Botox Neurotoxin (Session 1 — Forehead & Crow\'s Feet) — \$450 [Paid: \$405]';
+      case PatientProfileKey.productId:
+        return 'PRD-301';
+      case PatientProfileKey.productName:
+        return 'Botox Cosmetic (OnabotulinumtoxinA) 100U Vial — Allergan';
+      case PatientProfileKey.productSku:
+        return 'SKU-ALL-BTX-100U';
+      case PatientProfileKey.productPrice:
+        return '\$12.50 / Unit';
+      case PatientProfileKey.productUnit:
+        return 'Units';
+      case PatientProfileKey.productLotNumber:
+        return 'LOT-BTX-2026-C89';
+      case PatientProfileKey.productExpirationDate:
+        return '2027-08-31';
+      case PatientProfileKey.productQuantity:
+        return '36 Units';
+      case PatientProfileKey.treatmentRequestDetails:
+        return 'Requested upper-face neurotoxin smoothing for forehead & crow\'s feet.';
+      case PatientProfileKey.treatmentPlanDetails:
+        return '36 Units Botox Cosmetic across Frontalis, Glabella & Orbicularis Oculi.';
+      case PatientProfileKey.treatmentPlanItems:
+        return '1. Botox Neurotoxin (Forehead, Glabella, Crow\'s Feet) • 36 Units • \$450';
+      case PatientProfileKey.treatmentPlanSubtotal:
+        return '\$450';
+      case PatientProfileKey.treatmentPlanTotal:
+        return '\$405';
+      case PatientProfileKey.paymentType:
+        return 'Credit Card';
+      case PatientProfileKey.paymentStatus:
+        return 'Paid';
+      case PatientProfileKey.amountPaid:
+        return '\$405';
+      case PatientProfileKey.payable:
+        return '\$450';
+      case PatientProfileKey.discount:
+        return '10%';
+      case PatientProfileKey.documentSignedDate:
+        return 'Nov 29, 2026 • 11:15 AM';
+      case PatientProfileKey.documentSignatureAudit:
+        return 'SHA256:9f86d081884c7d659a2feaa0c55ad015 • Verified E-Sign';
+    }
+  }
+}
+
+/// Dynamic Template Parser that evaluates {{key}} or {key} placeholders against DTO values
+class FormTemplateParser {
+  static Map<String, String> get sampleMap {
+    final map = <String, String>{};
+    for (final k in PatientProfileKey.values) {
+      map[k.key] = k.sampleValue;
+      final shortKey = k.key
+          .replaceAll('phone_number', 'phone')
+          .replaceAll('full_name', 'name');
+      map[shortKey] = k.sampleValue;
+    }
+    map['patient.name'] = PatientProfileKey.fullName.sampleValue;
+    map['patient.phone'] = PatientProfileKey.phoneNumber.sampleValue;
+    map['patient.date_of_birth'] = PatientProfileKey.dateOfBirth.sampleValue;
+    map['provider.name'] = PatientProfileKey.doctorName.sampleValue;
+    map['provider.credentials'] =
+        PatientProfileKey.doctorQualifications.sampleValue;
+    map['provider.license_number'] =
+        PatientProfileKey.doctorLicenseNumber.sampleValue;
+    map['doctor.name'] = PatientProfileKey.doctorName.sampleValue;
+    map['clinic.name'] = PatientProfileKey.clinicName.sampleValue;
+    map['appointment.date'] = PatientProfileKey.appointmentDate.sampleValue;
+    map['treatment.name'] = PatientProfileKey.treatmentName.sampleValue;
+    map['treatment.treatment_name'] =
+        PatientProfileKey.treatmentName.sampleValue;
+    map['product.name'] = PatientProfileKey.productName.sampleValue;
+    map['payment.amount_paid'] = PatientProfileKey.amountPaid.sampleValue;
+    return map;
+  }
+
+  /// Parses and evaluates {{key}} or {key} placeholders in any template string
+  static String parse(String? template, [Map<String, String>? customValues]) {
+    if (template == null || template.trim().isEmpty) {
+      return template ?? '';
+    }
+    final valMap = customValues ?? sampleMap;
+
+    var result = template;
+    valMap.forEach((k, v) {
+      result = result.replaceAll('{{$k}}', v);
+      result = result.replaceAll('{$k}', v);
+    });
+    return result;
+  }
+}
+
+/// Structured Data Binding Configuration per Field
+class FieldDataBindingConfig {
+  const FieldDataBindingConfig({
+    this.namespace = FormBindingNamespace.custom,
+    this.entityKey,
+    this.bindingMode = FormBindingMode.autoPopulate,
+    this.fallbackValue,
+    this.requiredDataSource = false,
+  });
+
+  factory FieldDataBindingConfig.fromJson(Map<String, dynamic> json) {
+    final entityKey =
+        json['entity_key'] as String? ?? json['entityKey'] as String?;
+    return FieldDataBindingConfig(
+      namespace: json['namespace'] != null
+          ? FormBindingNamespace.values.firstWhere(
+              (e) =>
+                  e.prefix == json['namespace'] || e.name == json['namespace'],
+              orElse: () => FormBindingNamespace.fromKey(entityKey),
+            )
+          : FormBindingNamespace.fromKey(entityKey),
+      entityKey: entityKey,
+      bindingMode: FormBindingMode.fromString(
+        json['binding_mode'] as String? ?? json['bindingMode'] as String?,
+      ),
+      fallbackValue:
+          json['fallback_value'] as String? ?? json['fallbackValue'] as String?,
+      requiredDataSource:
+          json['required_data_source'] as bool? ??
+          json['requiredDataSource'] as bool? ??
+          false,
+    );
+  }
+
+  final FormBindingNamespace namespace;
+  final String? entityKey;
+  final FormBindingMode bindingMode;
+  final String? fallbackValue;
+  final bool requiredDataSource;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'namespace': namespace.prefix,
+    if (entityKey != null && entityKey!.isNotEmpty) 'entity_key': entityKey,
+    'binding_mode': bindingMode.value,
+    if (fallbackValue != null && fallbackValue!.isNotEmpty)
+      'fallback_value': fallbackValue,
+    'required_data_source': requiredDataSource,
+  };
+
+  FieldDataBindingConfig copyWith({
+    FormBindingNamespace? namespace,
+    String? entityKey,
+    FormBindingMode? bindingMode,
+    String? fallbackValue,
+    bool? requiredDataSource,
+    bool clearEntityKey = false,
+  }) {
+    return FieldDataBindingConfig(
+      namespace: namespace ?? this.namespace,
+      entityKey: clearEntityKey ? null : (entityKey ?? this.entityKey),
+      bindingMode: bindingMode ?? this.bindingMode,
+      fallbackValue: fallbackValue ?? this.fallbackValue,
+      requiredDataSource: requiredDataSource ?? this.requiredDataSource,
+    );
+  }
+}
+
+/// Role-based visibility & edit permissions for a Field or Section
+class FieldRolePermissions {
+  const FieldRolePermissions({
+    this.visibleTo = const <FormAudienceRole>[
+      FormAudienceRole.patient,
+      FormAudienceRole.provider,
+      FormAudienceRole.clinicStaff,
+      FormAudienceRole.clinicAdmin,
+      FormAudienceRole.superAdmin,
+    ],
+    this.editableBy = const <FormAudienceRole>[
+      FormAudienceRole.patient,
+      FormAudienceRole.provider,
+      FormAudienceRole.clinicStaff,
+      FormAudienceRole.clinicAdmin,
+      FormAudienceRole.superAdmin,
+    ],
+    this.requiredFor = const <FormAudienceRole>[
+      FormAudienceRole.patient,
+      FormAudienceRole.provider,
+    ],
+  });
+
+  factory FieldRolePermissions.fromJson(Map<String, dynamic> json) {
+    List<FormAudienceRole> parseList(dynamic raw, List<FormAudienceRole> def) {
+      if (raw is List) {
+        return raw
+            .map((e) => FormAudienceRole.fromString(e.toString()))
+            .toList();
+      }
+      return def;
+    }
+
+    const defaults = FieldRolePermissions();
+    return FieldRolePermissions(
+      visibleTo: parseList(
+        json['visible_to'] ?? json['visibleTo'],
+        defaults.visibleTo,
+      ),
+      editableBy: parseList(
+        json['editable_by'] ?? json['editableBy'],
+        defaults.editableBy,
+      ),
+      requiredFor: parseList(
+        json['required_for'] ?? json['requiredFor'],
+        defaults.requiredFor,
+      ),
+    );
+  }
+
+  static const FieldRolePermissions providerOnly = FieldRolePermissions(
+    visibleTo: <FormAudienceRole>[
+      FormAudienceRole.provider,
+      FormAudienceRole.clinicStaff,
+      FormAudienceRole.clinicAdmin,
+      FormAudienceRole.superAdmin,
+    ],
+    editableBy: <FormAudienceRole>[
+      FormAudienceRole.provider,
+      FormAudienceRole.clinicAdmin,
+      FormAudienceRole.superAdmin,
+    ],
+    requiredFor: <FormAudienceRole>[FormAudienceRole.provider],
+  );
+
+  final List<FormAudienceRole> visibleTo;
+  final List<FormAudienceRole> editableBy;
+  final List<FormAudienceRole> requiredFor;
+
+  bool isVisibleFor(FormAudienceRole role) =>
+      role == FormAudienceRole.superAdmin || visibleTo.contains(role);
+
+  bool isEditableFor(FormAudienceRole role) => editableBy.contains(role);
+
+  bool isRequiredFor(FormAudienceRole role) => requiredFor.contains(role);
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'visible_to': visibleTo.map((e) => e.value).toList(),
+    'editable_by': editableBy.map((e) => e.value).toList(),
+    'required_for': requiredFor.map((e) => e.value).toList(),
+  };
+
+  FieldRolePermissions copyWith({
+    List<FormAudienceRole>? visibleTo,
+    List<FormAudienceRole>? editableBy,
+    List<FormAudienceRole>? requiredFor,
+  }) {
+    return FieldRolePermissions(
+      visibleTo: visibleTo ?? this.visibleTo,
+      editableBy: editableBy ?? this.editableBy,
+      requiredFor: requiredFor ?? this.requiredFor,
+    );
+  }
+}
+
+/// Logical combinator for multi-condition rules
+enum LogicalCombinator {
+  and('and', 'AND (All conditions match)'),
+  or('or', 'OR (Any condition matches)');
+
+  const LogicalCombinator(this.value, this.label);
+
+  final String value;
+  final String label;
+
+  static LogicalCombinator fromString(String? val) {
+    return LogicalCombinator.values.firstWhere(
+      (e) => e.value == val?.toLowerCase() || e.name == val?.toLowerCase(),
+      orElse: () => LogicalCombinator.and,
+    );
+  }
+}
+
+/// Conditional rule action type
+enum ConditionalActionType {
+  show('show', 'Show Field / Section'),
+  hide('hide', 'Hide Field / Section'),
+  require('require', 'Show & Make Required');
+
+  const ConditionalActionType(this.value, this.label);
+
+  final String value;
+  final String label;
+
+  static ConditionalActionType fromString(String? val) {
+    return ConditionalActionType.values.firstWhere(
+      (e) => e.value == val?.toLowerCase() || e.name == val?.toLowerCase(),
+      orElse: () => ConditionalActionType.show,
+    );
+  }
+}
+
+/// Comparison operators for conditional visibility rules
+enum VisibilityOperator {
+  equals('equals', 'Equals'),
+  notEquals('not_equals', 'Does Not Equal'),
+  contains('contains', 'Contains'),
+  isTrue('is_true', 'Is True / Yes'),
+  isFalse('is_false', 'Is False / No');
+
+  const VisibilityOperator(this.value, this.label);
+
+  final String value;
+  final String label;
+
+  static VisibilityOperator fromString(String? val) {
+    return VisibilityOperator.values.firstWhere(
+      (e) => e.value == val?.toLowerCase() || e.name == val?.toLowerCase(),
+      orElse: () => VisibilityOperator.equals,
+    );
+  }
+}
+
+/// Single clause within a Conditional Visibility Rule
+class ConditionalRuleClause {
+  const ConditionalRuleClause({
+    required this.sourceKey,
+    this.operator = VisibilityOperator.equals,
+    this.value,
+    this.isContextSource = false,
+  });
+
+  factory ConditionalRuleClause.fromJson(Map<String, dynamic> json) {
+    return ConditionalRuleClause(
+      sourceKey:
+          json['source_key'] as String? ??
+          json['field_id'] as String? ??
+          json['fieldId'] as String? ??
+          '',
+      operator: VisibilityOperator.fromString(json['operator'] as String?),
+      value: json['value'],
+      isContextSource:
+          json['is_context_source'] as bool? ??
+          json['isContextSource'] as bool? ??
+          false,
+    );
+  }
+
+  final String sourceKey;
+  final VisibilityOperator operator;
+  final dynamic value;
+  final bool isContextSource;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'source_key': sourceKey,
+    'field_id': sourceKey,
+    'operator': operator.value,
+    'value': value,
+    if (isContextSource) 'is_context_source': isContextSource,
+  };
+
+  ConditionalRuleClause copyWith({
+    String? sourceKey,
+    VisibilityOperator? operator,
+    dynamic value,
+    bool? isContextSource,
+  }) {
+    return ConditionalRuleClause(
+      sourceKey: sourceKey ?? this.sourceKey,
+      operator: operator ?? this.operator,
+      value: value ?? this.value,
+      isContextSource: isContextSource ?? this.isContextSource,
+    );
+  }
+
+  bool evaluate(
+    Map<String, dynamic> answers, [
+    Map<String, String>? contextValues,
+  ]) {
+    if (sourceKey.isEmpty) {
+      return true;
+    }
+    final dynamic parentAnswer = isContextSource
+        ? (contextValues ?? FormTemplateParser.sampleMap)[sourceKey]
+        : (answers[sourceKey] ??
+              (contextValues ?? FormTemplateParser.sampleMap)[sourceKey]);
+
+    switch (operator) {
+      case VisibilityOperator.equals:
+        return parentAnswer?.toString().trim().toLowerCase() ==
+            value?.toString().trim().toLowerCase();
+      case VisibilityOperator.notEquals:
+        return parentAnswer?.toString().trim().toLowerCase() !=
+            value?.toString().trim().toLowerCase();
+      case VisibilityOperator.contains:
+        if (parentAnswer is List) {
+          return parentAnswer
+              .map((e) => e.toString().toLowerCase())
+              .contains(value?.toString().toLowerCase());
+        }
+        return parentAnswer?.toString().toLowerCase().contains(
+                  value?.toString().toLowerCase() ?? '',
+                ) ??
+            false;
+      case VisibilityOperator.isTrue:
+        return parentAnswer == true ||
+            parentAnswer?.toString().toLowerCase() == 'yes' ||
+            parentAnswer?.toString().toLowerCase() == 'true' ||
+            (parentAnswer != null &&
+                parentAnswer.toString().trim().isNotEmpty &&
+                parentAnswer.toString().toLowerCase() != 'no' &&
+                parentAnswer.toString().toLowerCase() != 'false');
+      case VisibilityOperator.isFalse:
+        return parentAnswer == false ||
+            parentAnswer?.toString().toLowerCase() == 'no' ||
+            parentAnswer?.toString().toLowerCase() == 'false' ||
+            parentAnswer == null ||
+            parentAnswer.toString().trim().isEmpty;
+    }
+  }
+}
+
+/// Conditional rule that determines field or section visibility and dynamic requirement
+class ConditionalVisibilityRule {
+  const ConditionalVisibilityRule({
+    String? fieldId,
+    String? dependsOnFieldKey,
+    this.operator = VisibilityOperator.equals,
+    dynamic value,
+    dynamic targetValue,
+    this.combinator = LogicalCombinator.and,
+    this.action = ConditionalActionType.show,
+    this.additionalClauses = const <ConditionalRuleClause>[],
+  })  : fieldId = fieldId ?? dependsOnFieldKey ?? '',
+        value = value ?? targetValue;
+
+  factory ConditionalVisibilityRule.fromJson(Map<String, dynamic> json) {
+    final clausesRaw = json['additional_clauses'] as List<dynamic>?;
+    return ConditionalVisibilityRule(
+      fieldId:
+          json['field_id'] as String? ??
+          json['fieldId'] as String? ??
+          json['depends_on_field_key'] as String? ??
+          '',
+      operator: VisibilityOperator.fromString(json['operator'] as String?),
+      value: json['value'] ?? json['target_value'],
+      combinator: LogicalCombinator.fromString(
+        json['combinator'] as String? ?? json['logic_combinator'] as String?,
+      ),
+      action: ConditionalActionType.fromString(json['action'] as String?),
+      additionalClauses:
+          clausesRaw
+              ?.map(
+                (c) =>
+                    ConditionalRuleClause.fromJson(c as Map<String, dynamic>),
+              )
+              .toList() ??
+          const <ConditionalRuleClause>[],
+    );
+  }
+
+  final String fieldId;
+  final VisibilityOperator operator;
+  final dynamic value;
+  final LogicalCombinator combinator;
+  final ConditionalActionType action;
+  final List<ConditionalRuleClause> additionalClauses;
+
+  String get dependsOnFieldKey => fieldId;
+  dynamic get targetValue => value;
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'field_id': fieldId,
+      'operator': operator.value,
+      'value': value,
+      'combinator': combinator.value,
+      'action': action.value,
+      if (additionalClauses.isNotEmpty)
+        'additional_clauses': additionalClauses.map((c) => c.toJson()).toList(),
+    };
+  }
+
+  ConditionalVisibilityRule copyWith({
+    String? fieldId,
+    VisibilityOperator? operator,
+    dynamic value,
+    LogicalCombinator? combinator,
+    ConditionalActionType? action,
+    List<ConditionalRuleClause>? additionalClauses,
+  }) {
+    return ConditionalVisibilityRule(
+      fieldId: fieldId ?? this.fieldId,
+      operator: operator ?? this.operator,
+      value: value ?? this.value,
+      combinator: combinator ?? this.combinator,
+      action: action ?? this.action,
+      additionalClauses: additionalClauses ?? this.additionalClauses,
+    );
+  }
+
+  bool evaluateConditionMatch(
+    Map<String, dynamic> answers, [
+    Map<String, String>? contextValues,
+  ]) {
+    if (fieldId.isEmpty) {
+      return true;
+    }
+    final primaryClause = ConditionalRuleClause(
+      sourceKey: fieldId,
+      operator: operator,
+      value: value,
+      isContextSource: fieldId.contains('.'),
+    );
+    final allClauses = <ConditionalRuleClause>[
+      primaryClause,
+      ...additionalClauses.where((c) => c.sourceKey.isNotEmpty),
+    ];
+
+    if (combinator == LogicalCombinator.and) {
+      return allClauses.every((c) => c.evaluate(answers, contextValues));
+    } else {
+      return allClauses.any((c) => c.evaluate(answers, contextValues));
+    }
+  }
+
+  bool evaluate(
+    Map<String, dynamic> answers, [
+    Map<String, String>? contextValues,
+  ]) {
+    final matched = evaluateConditionMatch(answers, contextValues);
+    if (action == ConditionalActionType.hide) {
+      return !matched;
+    }
+    return matched;
+  }
+
+  bool evaluatesToRequired(
+    Map<String, dynamic> answers, [
+    Map<String, String>? contextValues,
+  ]) {
+    if (action != ConditionalActionType.require) {
+      return false;
+    }
+    return evaluateConditionMatch(answers, contextValues);
+  }
+}
+
+/// Validation rules for fields
+class FieldValidationRules {
+  const FieldValidationRules({
+    this.minLength,
+    this.maxLength,
+    num? min,
+    num? max,
+    num? minValue,
+    num? maxValue,
+    String? regex,
+    String? regexPattern,
+    this.customErrorMessage,
+    this.requirePatientInitials = false,
+  })  : min = min ?? minValue,
+        max = max ?? maxValue,
+        regex = regex ?? regexPattern;
+
+  factory FieldValidationRules.fromJson(Map<String, dynamic> json) {
+    return FieldValidationRules(
+      minLength:
+          (json['min_length'] as num?)?.toInt() ??
+          (json['minLength'] as num?)?.toInt(),
+      maxLength:
+          (json['max_length'] as num?)?.toInt() ??
+          (json['maxLength'] as num?)?.toInt(),
+      min: (json['min'] as num?) ?? (json['min_value'] as num?),
+      max: (json['max'] as num?) ?? (json['max_value'] as num?),
+      regex:
+          (json['regex'] as String?) ?? (json['regex_pattern'] as String?),
+      customErrorMessage: json['custom_error_message'] as String?,
+      requirePatientInitials: json['require_patient_initials'] as bool? ?? false,
+    );
+  }
+
+  final int? minLength;
+  final int? maxLength;
+  final num? min;
+  final num? max;
+  final String? regex;
+  final String? customErrorMessage;
+  final bool requirePatientInitials;
+
+  num? get minValue => min;
+  num? get maxValue => max;
+  String? get regexPattern => regex;
+
+  bool get hasAnyRule =>
+      minLength != null ||
+      maxLength != null ||
+      min != null ||
+      max != null ||
+      (regex != null && regex!.trim().isNotEmpty) ||
+      (customErrorMessage != null && customErrorMessage!.trim().isNotEmpty) ||
+      requirePatientInitials;
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (minLength != null) 'min_length': minLength,
+      if (maxLength != null) 'max_length': maxLength,
+      if (min != null) 'min': min,
+      if (max != null) 'max': max,
+      if (regex != null && regex!.trim().isNotEmpty) 'regex': regex,
+      if (customErrorMessage != null && customErrorMessage!.trim().isNotEmpty)
+        'custom_error_message': customErrorMessage,
+      if (requirePatientInitials)
+        'require_patient_initials': requirePatientInitials,
+    };
+  }
+
+  FieldValidationRules copyWith({
+    int? minLength,
+    int? maxLength,
+    num? min,
+    num? max,
+    String? regex,
+    String? customErrorMessage,
+    bool? requirePatientInitials,
+    bool clearMinLength = false,
+    bool clearMaxLength = false,
+    bool clearMin = false,
+    bool clearMax = false,
+    bool clearRegex = false,
+  }) {
+    return FieldValidationRules(
+      minLength: clearMinLength ? null : (minLength ?? this.minLength),
+      maxLength: clearMaxLength ? null : (maxLength ?? this.maxLength),
+      min: clearMin ? null : (min ?? this.min),
+      max: clearMax ? null : (max ?? this.max),
+      regex: clearRegex ? null : (regex ?? this.regex),
+      customErrorMessage: customErrorMessage ?? this.customErrorMessage,
+      requirePatientInitials:
+          requirePatientInitials ?? this.requirePatientInitials,
+    );
+  }
+}
+
+/// Dynamic Field Representation with Stable Field Key, Data Binding, Catalog Config, and Role Permissions
+class FormDynamicFieldModel {
+  const FormDynamicFieldModel({
+    String? id,
+    String? fieldId,
+    FormDynamicFieldType? type,
+    FormDynamicFieldType? fieldType,
+    required this.label,
+    String? fieldKey,
+    String? key,
+    this.helpText,
+    this.placeholder,
+    this.isRequired = false,
+    this.isReadOnly = false,
+    this.defaultValue,
+    this.options = const <String>[],
+    this.order = 0,
+    this.profileMapping,
+    this.dataBinding,
+    this.catalogConfig,
+    this.rolePermissions = const FieldRolePermissions(),
+    this.validationRules,
+    ConditionalVisibilityRule? visibility,
+    ConditionalVisibilityRule? conditionalRule,
+    this.signerRole = FormSignerRole.patient,
+    this.requireInitials = false,
+    this.contraindicationTriggers = const <String>[],
+    this.columnSpan = 1,
+    this.photoTagCategory,
+  })  : id = id ?? fieldId ?? '',
+        type = type ?? fieldType ?? FormDynamicFieldType.shortText,
+        fieldKey = fieldKey ?? key,
+        visibility = visibility ?? conditionalRule;
+
+  factory FormDynamicFieldModel.fromJson(Map<String, dynamic> json) {
+    final profileMapping =
+        json['profile_mapping'] as String? ?? json['profileMapping'] as String?;
+    final rawFieldKey =
+        json['field_key'] as String? ??
+        json['fieldKey'] as String? ??
+        json['key'] as String? ??
+        profileMapping;
+    final isReadOnly =
+        json['is_read_only'] as bool? ?? json['isReadOnly'] as bool? ?? false;
+
+    return FormDynamicFieldModel(
+      id: json['id'] as String? ?? json['field_id'] as String? ?? '',
+      type: FormDynamicFieldType.fromString(
+        json['type'] as String? ?? json['field_type'] as String?,
+      ),
+      label: json['label'] as String? ?? '',
+      fieldKey: rawFieldKey,
+      helpText: json['help_text'] as String? ?? json['helpText'] as String?,
+      placeholder:
+          json['placeholder'] as String? ?? json['hint_text'] as String?,
+      isRequired:
+          json['is_required'] as bool? ?? json['isRequired'] as bool? ?? false,
+      isReadOnly: isReadOnly,
+      defaultValue: json['default_value'] ?? json['defaultValue'],
+      options:
+          (json['options'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const <String>[],
+      order: (json['order'] as num?)?.toInt() ?? 0,
+      profileMapping: profileMapping,
+      dataBinding: json['data_binding'] is Map<String, dynamic>
+          ? FieldDataBindingConfig.fromJson(
+              json['data_binding'] as Map<String, dynamic>,
+            )
+          : (profileMapping != null && profileMapping.isNotEmpty
+                ? FieldDataBindingConfig(
+                    namespace: FormBindingNamespace.fromKey(profileMapping),
+                    entityKey: profileMapping,
+                    bindingMode: isReadOnly
+                        ? FormBindingMode.readOnly
+                        : FormBindingMode.autoPopulate,
+                  )
+                : null),
+      catalogConfig: json['catalog_config'] is Map<String, dynamic>
+          ? CatalogWidgetConfig.fromJson(
+              json['catalog_config'] as Map<String, dynamic>,
+            )
+          : null,
+      rolePermissions: json['role_permissions'] is Map<String, dynamic>
+          ? FieldRolePermissions.fromJson(
+              json['role_permissions'] as Map<String, dynamic>,
+            )
+          : const FieldRolePermissions(),
+      validationRules: json['validation_rules'] != null
+          ? FieldValidationRules.fromJson(
+              json['validation_rules'] as Map<String, dynamic>,
+            )
+          : null,
+      visibility:
+          (json['visibility'] ?? json['conditional_rule'])
+              is Map<String, dynamic>
+          ? ConditionalVisibilityRule.fromJson(
+              (json['visibility'] ?? json['conditional_rule'])
+                  as Map<String, dynamic>,
+            )
+          : null,
+      signerRole: FormSignerRole.fromString(
+        json['signer_role'] as String? ?? json['signerRole'] as String?,
+      ),
+      requireInitials:
+          json['require_initials'] as bool? ??
+          json['requireInitials'] as bool? ??
+          false,
+      contraindicationTriggers:
+          (json['contraindication_triggers'] as List<dynamic>? ??
+                  json['contraindicationTriggers'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const <String>[],
+      columnSpan:
+          (json['column_span'] as num?)?.toInt() ??
+          (json['columnSpan'] as num?)?.toInt() ??
+          1,
+      photoTagCategory:
+          json['photo_tag_category'] as String? ??
+          json['photoTagCategory'] as String?,
+    );
+  }
+
+  final String id;
+  final FormDynamicFieldType type;
+  final String label;
+  final String? fieldKey;
+  final String? helpText;
+  final String? placeholder;
+  final bool isRequired;
+  final bool isReadOnly;
+  final dynamic defaultValue;
+  final List<String> options;
+  final int order;
+  final String? profileMapping;
+  final FieldDataBindingConfig? dataBinding;
+  final CatalogWidgetConfig? catalogConfig;
+  final FieldRolePermissions rolePermissions;
+  final FieldValidationRules? validationRules;
+  final ConditionalVisibilityRule? visibility;
+  final FormSignerRole signerRole;
+  final bool requireInitials;
+  final List<String> contraindicationTriggers;
+  final int columnSpan;
+  final String? photoTagCategory;
+
+  // Compatibility aliases for skinsync_forms engine
+  String get fieldId => id;
+  FormDynamicFieldType get fieldType => type;
+  String? get key => fieldKey;
+  ConditionalVisibilityRule? get conditionalRule => visibility;
+  FormBindingMode get bindingMode =>
+      dataBinding?.bindingMode ??
+      (isReadOnly ? FormBindingMode.readOnly : FormBindingMode.autoPopulate);
+
+  /// Returns the effective stable machine-readable field key
+  String get effectiveFieldKey {
+    if (fieldKey != null && fieldKey!.trim().isNotEmpty) {
+      return fieldKey!.trim();
+    }
+    if (profileMapping != null && profileMapping!.trim().isNotEmpty) {
+      return profileMapping!.trim();
+    }
+    return 'custom.$id';
+  }
+
+  /// Generates a clean snake_case key from a label when initially creating a widget
+  static String generateStableKey(
+    String label, {
+    String namespace = 'custom',
+    String? fallbackSuffix,
+  }) {
+    final cleaned = label
+        .toLowerCase()
+        .replaceAll(RegExp('[^a-z0-9]+'), '_')
+        .replaceAll(RegExp('^_+|_+\$'), '');
+    final slug = cleaned.isEmpty ? (fallbackSuffix ?? 'field') : cleaned;
+    return '$namespace.$slug';
+  }
+
+  /// Evaluates whether a given answer triggers a clinical contraindication red-flag
+  bool isContraindicationTriggered(dynamic answer) {
+    if (contraindicationTriggers.isEmpty || answer == null) {
+      return false;
+    }
+    final normalizedTriggers = contraindicationTriggers
+        .map((t) => t.trim().toLowerCase())
+        .toSet();
+    if (answer is List) {
+      return answer.any(
+        (item) =>
+            normalizedTriggers.contains(item.toString().trim().toLowerCase()),
+      );
+    }
+    if (answer is bool) {
+      return (answer && normalizedTriggers.contains('true')) ||
+          (answer && normalizedTriggers.contains('yes')) ||
+          (!answer && normalizedTriggers.contains('false')) ||
+          (!answer && normalizedTriggers.contains('no'));
+    }
+    return normalizedTriggers.contains(answer.toString().trim().toLowerCase());
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'field_key': effectiveFieldKey,
+      'type': type.value,
+      'label': label,
+      'help_text': helpText,
+      if (placeholder != null && placeholder!.trim().isNotEmpty)
+        'placeholder': placeholder,
+      'is_required': isRequired,
+      'is_read_only': isReadOnly,
+      'default_value': defaultValue,
+      'options': options,
+      'order': order,
+      'profile_mapping': profileMapping ?? dataBinding?.entityKey,
+      if (dataBinding != null) 'data_binding': dataBinding!.toJson(),
+      if (catalogConfig != null) 'catalog_config': catalogConfig!.toJson(),
+      'role_permissions': rolePermissions.toJson(),
+      if (validationRules != null && validationRules!.hasAnyRule)
+        'validation_rules': validationRules!.toJson(),
+      if (visibility != null) 'visibility': visibility!.toJson(),
+      if (type == FormDynamicFieldType.signature ||
+          type == FormDynamicFieldType.initials ||
+          requireInitials)
+        'signer_role': signerRole.value,
+      if (requireInitials) 'require_initials': requireInitials,
+      if (contraindicationTriggers.isNotEmpty)
+        'contraindication_triggers': contraindicationTriggers,
+      if (columnSpan != 1) 'column_span': columnSpan,
+      if (photoTagCategory != null && photoTagCategory!.isNotEmpty)
+        'photo_tag_category': photoTagCategory,
+    };
+  }
+
+  FormDynamicFieldModel copyWith({
+    String? id,
+    FormDynamicFieldType? type,
+    String? label,
+    String? fieldKey,
+    String? helpText,
+    String? placeholder,
+    bool? isRequired,
+    bool? isReadOnly,
+    dynamic defaultValue,
+    List<String>? options,
+    int? order,
+    String? profileMapping,
+    FieldDataBindingConfig? dataBinding,
+    CatalogWidgetConfig? catalogConfig,
+    FieldRolePermissions? rolePermissions,
+    FieldValidationRules? validationRules,
+    ConditionalVisibilityRule? visibility,
+    FormSignerRole? signerRole,
+    bool? requireInitials,
+    List<String>? contraindicationTriggers,
+    int? columnSpan,
+    String? photoTagCategory,
+    bool clearProfileMapping = false,
+    bool clearDataBinding = false,
+    bool clearCatalogConfig = false,
+    bool clearValidationRules = false,
+    bool clearVisibility = false,
+  }) {
+    return FormDynamicFieldModel(
+      id: id ?? this.id,
+      type: type ?? this.type,
+      label: label ?? this.label,
+      fieldKey: fieldKey ?? this.fieldKey,
+      helpText: helpText ?? this.helpText,
+      placeholder: placeholder ?? this.placeholder,
+      isRequired: isRequired ?? this.isRequired,
+      isReadOnly: isReadOnly ?? this.isReadOnly,
+      defaultValue: defaultValue ?? this.defaultValue,
+      options: options ?? this.options,
+      order: order ?? this.order,
+      profileMapping: clearProfileMapping
+          ? null
+          : (profileMapping ?? this.profileMapping),
+      dataBinding: clearDataBinding ? null : (dataBinding ?? this.dataBinding),
+      catalogConfig: clearCatalogConfig
+          ? null
+          : (catalogConfig ?? this.catalogConfig),
+      rolePermissions: rolePermissions ?? this.rolePermissions,
+      validationRules: clearValidationRules
+          ? null
+          : (validationRules ?? this.validationRules),
+      visibility: clearVisibility ? null : (visibility ?? this.visibility),
+      signerRole: signerRole ?? this.signerRole,
+      requireInitials: requireInitials ?? this.requireInitials,
+      contraindicationTriggers:
+          contraindicationTriggers ?? this.contraindicationTriggers,
+      columnSpan: columnSpan ?? this.columnSpan,
+      photoTagCategory: photoTagCategory ?? this.photoTagCategory,
+    );
+  }
+}
+
+/// Section containing dynamic fields (supports Standard, Collapsible, Repeatable, and Conditional sections)
+class FormSectionModel {
+  const FormSectionModel({
+    String? id,
+    String? sectionId,
+    required this.title,
+    this.description,
+    this.order = 0,
+    this.isCollapsible = false,
+    this.isRepeatable = false,
+    this.visibility,
+    this.rolePermissions = const FieldRolePermissions(),
+    this.fields = const <FormDynamicFieldModel>[],
+  }) : id = id ?? sectionId ?? '';
+
+  factory FormSectionModel.fromJson(Map<String, dynamic> json) {
+    return FormSectionModel(
+      id: json['id'] as String? ?? json['section_id'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      description: json['description'] as String?,
+      order: (json['order'] as num?)?.toInt() ?? 0,
+      isCollapsible:
+          json['is_collapsible'] as bool? ??
+          json['isCollapsible'] as bool? ??
+          false,
+      isRepeatable:
+          json['is_repeatable'] as bool? ??
+          json['isRepeatable'] as bool? ??
+          false,
+      visibility: json['visibility'] is Map<String, dynamic>
+          ? ConditionalVisibilityRule.fromJson(
+              json['visibility'] as Map<String, dynamic>,
+            )
+          : null,
+      rolePermissions: json['role_permissions'] is Map<String, dynamic>
+          ? FieldRolePermissions.fromJson(
+              json['role_permissions'] as Map<String, dynamic>,
+            )
+          : const FieldRolePermissions(),
+      fields:
+          (json['fields'] as List<dynamic>?)
+              ?.map(
+                (f) => FormDynamicFieldModel.fromJson(
+                  f as Map<String, dynamic>,
+                ),
+              )
+              .toList() ??
+          const <FormDynamicFieldModel>[],
+    );
+  }
+
+  final String id;
+  final String title;
+  final String? description;
+  final int order;
+  final bool isCollapsible;
+  final bool isRepeatable;
+  final ConditionalVisibilityRule? visibility;
+  final FieldRolePermissions rolePermissions;
+  final List<FormDynamicFieldModel> fields;
+
+  String get sectionId => id;
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'title': title,
+      'description': description,
+      'order': order,
+      if (isCollapsible) 'is_collapsible': isCollapsible,
+      if (isRepeatable) 'is_repeatable': isRepeatable,
+      if (visibility != null) 'visibility': visibility!.toJson(),
+      'role_permissions': rolePermissions.toJson(),
+      'fields': fields.map((f) => f.toJson()).toList(),
+    };
+  }
+
+  FormSectionModel copyWith({
+    String? id,
+    String? title,
+    String? description,
+    int? order,
+    bool? isCollapsible,
+    bool? isRepeatable,
+    ConditionalVisibilityRule? visibility,
+    FieldRolePermissions? rolePermissions,
+    List<FormDynamicFieldModel>? fields,
+    bool clearVisibility = false,
+  }) {
+    return FormSectionModel(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      description: description ?? this.description,
+      order: order ?? this.order,
+      isCollapsible: isCollapsible ?? this.isCollapsible,
+      isRepeatable: isRepeatable ?? this.isRepeatable,
+      visibility: clearVisibility ? null : (visibility ?? this.visibility),
+      rolePermissions: rolePermissions ?? this.rolePermissions,
+      fields: fields ?? this.fields,
+    );
+  }
+}
+
+/// Immutable Version History Snapshot for a Form Template
+class FormVersionHistoryEntry {
+  const FormVersionHistoryEntry({
+    required this.versionId,
+    required this.versionNumber,
+    required this.status,
+    required this.updatedAt,
+    this.updatedBy = 'Super Admin',
+    this.notes,
+    this.fieldCount = 0,
+    this.sectionsSnapshot = const <FormSectionModel>[],
+  });
+
+  factory FormVersionHistoryEntry.fromJson(Map<String, dynamic> json) {
+    return FormVersionHistoryEntry(
+      versionId:
+          json['version_id'] as String? ??
+          json['versionId'] as String? ??
+          'ver_1',
+      versionNumber:
+          json['version'] as String? ??
+          json['version_number'] as String? ??
+          'v1.0',
+      status: FormStatus.fromString(json['status'] as String?),
+      updatedAt:
+          DateTime.tryParse(json['updated_at']?.toString() ?? '') ??
+          DateTime.now(),
+      updatedBy: json['updated_by'] as String? ?? 'Super Admin',
+      notes: json['notes'] as String?,
+      fieldCount: (json['field_count'] as num?)?.toInt() ?? 0,
+      sectionsSnapshot:
+          (json['sections'] as List<dynamic>?)
+              ?.map((s) => FormSectionModel.fromJson(s as Map<String, dynamic>))
+              .toList() ??
+          const <FormSectionModel>[],
+    );
+  }
+
+  final String versionId;
+  final String versionNumber;
+  final FormStatus status;
+  final DateTime updatedAt;
+  final String updatedBy;
+  final String? notes;
+  final int fieldCount;
+  final List<FormSectionModel> sectionsSnapshot;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'version_id': versionId,
+    'version': versionNumber,
+    'status': status.value,
+    'updated_at': updatedAt.toIso8601String(),
+    'updated_by': updatedBy,
+    if (notes != null) 'notes': notes,
+    'field_count': fieldCount,
+    'sections': sectionsSnapshot.map((s) => s.toJson()).toList(),
+  };
+}
+
+/// Root Form Definition Model
+class FormDefinitionModel {
+  const FormDefinitionModel({
+    this.id,
+    String? name,
+    String? title,
+    this.description,
+    this.mainType = FormMainType.consent,
+    this.category = FormCategory.treatmentConsent,
+    this.customCategory,
+    this.categoryKey,
+    this.subCategoryId,
+    this.status = FormStatus.draft,
+    this.globalSku,
+    this.version = 'v1.0',
+    this.versionId,
+    this.createdAt,
+    this.updatedAt,
+    this.createdBy,
+    this.updatedBy,
+    this.supportedContexts = const <FormContextType>[
+      FormContextType.patient,
+      FormContextType.appointment,
+      FormContextType.treatmentSession,
+    ],
+    this.tags = const <String>[],
+    this.versionHistory = const <FormVersionHistoryEntry>[],
+    this.sections = const <FormSectionModel>[],
+  }) : name = name ?? title ?? 'Untitled Form';
+
+  factory FormDefinitionModel.fromJson(Map<String, dynamic> json) {
+    final cat = FormCategory.fromString(
+      json['category'] as String? ?? json['type'] as String?,
+    );
+    final mainType = json['main_type'] != null || json['mainType'] != null
+        ? FormMainType.fromString(
+            json['main_type'] as String? ?? json['mainType'] as String?,
+          )
+        : cat.mainType;
+
+    final rawContexts =
+        json['supported_contexts'] as List<dynamic>? ??
+        json['supportedContexts'] as List<dynamic>?;
+    final parsedContexts = rawContexts != null && rawContexts.isNotEmpty
+        ? rawContexts
+              .map((c) => FormContextType.fromString(c.toString()))
+              .toList()
+        : _defaultContextsForCategory(
+            json['category_key'] as String? ?? cat.value,
+          );
+
+    final rawId = json['id'] ?? json['form_id'];
+    final parsedId = rawId is num
+        ? rawId.toInt()
+        : int.tryParse(rawId?.toString() ?? '');
+
+    return FormDefinitionModel(
+      id: parsedId,
+      name:
+          json['name'] as String? ??
+          json['title'] as String? ??
+          'Untitled Form',
+      description: json['description'] as String?,
+      mainType: mainType,
+      category: cat,
+      customCategory:
+          json['custom_category'] as String? ??
+          json['customCategory'] as String?,
+      categoryKey:
+          json['category_key'] as String? ??
+          json['categoryKey'] as String? ??
+          json['category'] as String?,
+      subCategoryId:
+          (json['sub_category_id'] as num?)?.toInt() ??
+          (json['subCategoryId'] as num?)?.toInt(),
+      status: FormStatus.fromString(json['status'] as String?),
+      globalSku: json['global_sku'] as String? ?? json['globalSku'] as String?,
+      version: json['version'] as String? ?? 'v1.0',
+      versionId: json['version_id'] as String? ?? json['versionId'] as String?,
+      createdAt: json['created_at'] != null
+          ? DateTime.tryParse(json['created_at'].toString())
+          : null,
+      updatedAt: json['updated_at'] != null
+          ? DateTime.tryParse(json['updated_at'].toString())
+          : null,
+      createdBy: json['created_by'] as String? ?? json['createdBy'] as String?,
+      updatedBy: json['updated_by'] as String? ?? json['updatedBy'] as String?,
+      supportedContexts: parsedContexts,
+      tags:
+          (json['tags'] as List<dynamic>?)?.map((e) => e.toString()).toList() ??
+          const <String>[],
+      versionHistory:
+          (json['version_history'] as List<dynamic>?)
+              ?.map(
+                (v) => FormVersionHistoryEntry.fromJson(
+                  v as Map<String, dynamic>,
+                ),
+              )
+              .toList() ??
+          const <FormVersionHistoryEntry>[],
+      sections:
+          (json['sections'] as List<dynamic>?)
+              ?.map(
+                (s) => FormSectionModel.fromJson(s as Map<String, dynamic>),
+              )
+              .toList() ??
+          const <FormSectionModel>[],
+    );
+  }
+
+  static List<FormContextType> _defaultContextsForCategory(String? catKey) {
+    final lower = (catKey ?? '').toLowerCase();
+    if (lower.contains('patient') || lower.contains('intake')) {
+      return const <FormContextType>[
+        FormContextType.patient,
+        FormContextType.patientOnboarding,
+        FormContextType.treatmentRequest,
+      ];
+    }
+    if (lower.contains('clinical') || lower.contains('follow')) {
+      return const <FormContextType>[
+        FormContextType.patient,
+        FormContextType.provider,
+        FormContextType.appointment,
+        FormContextType.followUp,
+      ];
+    }
+    return const <FormContextType>[
+      FormContextType.patient,
+      FormContextType.appointment,
+      FormContextType.treatmentSession,
+    ];
+  }
+
+  final int? id;
+  final String name;
+  final String? description;
+  final FormMainType mainType;
+  final FormCategory category;
+  final String? customCategory;
+  final FormStatus status;
+  final String? globalSku;
+  final String version;
+  final String? versionId;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+  final String? createdBy;
+  final String? updatedBy;
+  final String? categoryKey;
+  final int? subCategoryId;
+  final List<FormContextType> supportedContexts;
+  final List<String> tags;
+  final List<FormVersionHistoryEntry> versionHistory;
+  final List<FormSectionModel> sections;
+
+  // Compatibility getters
+  String get title => name;
+
+  String get categoryLabel =>
+      (customCategory != null && customCategory!.trim().isNotEmpty)
+      ? customCategory!.trim()
+      : category.label;
+
+  int get fieldCount => sections.fold(0, (sum, sec) => sum + sec.fields.length);
+
+  int get requiredFieldCount => sections.fold(
+    0,
+    (sum, sec) => sum + sec.fields.where((f) => f.isRequired).length,
+  );
+
+  int get autoFillFieldCount => sections.fold(
+    0,
+    (sum, sec) =>
+        sum +
+        sec.fields
+            .where(
+              (f) =>
+                  (f.profileMapping != null &&
+                      f.profileMapping!.trim().isNotEmpty) ||
+                  (f.dataBinding?.entityKey != null &&
+                      f.dataBinding!.entityKey!.trim().isNotEmpty),
+            )
+            .length,
+  );
+
+  /// Validates that all field keys across all sections are unique
+  List<String> get duplicateFieldKeys {
+    final seen = <String>{};
+    final duplicates = <String>{};
+    for (final sec in sections) {
+      for (final field in sec.fields) {
+        if (field.type.isDisplayOnlyLayout) {
+          continue;
+        }
+        final key = field.effectiveFieldKey.toLowerCase();
+        if (!seen.add(key)) {
+          duplicates.add(field.effectiveFieldKey);
+        }
+      }
+    }
+    return duplicates.toList();
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (id != null) 'id': id,
+      'name': name,
+      'description': description,
+      'main_type': mainType.value,
+      'category': category.value,
+      if (customCategory != null) 'custom_category': customCategory,
+      if (categoryKey != null) 'category_key': categoryKey,
+      if (subCategoryId != null) 'sub_category_id': subCategoryId,
+      'status': status.value,
+      'global_sku': globalSku,
+      'version': version,
+      'field_count': fieldCount,
+      if (versionId != null) 'version_id': versionId,
+      if (createdAt != null) 'created_at': createdAt!.toIso8601String(),
+      if (updatedAt != null) 'updated_at': updatedAt!.toIso8601String(),
+      if (createdBy != null) 'created_by': createdBy,
+      if (updatedBy != null) 'updated_by': updatedBy,
+      'supported_contexts': supportedContexts.map((c) => c.value).toList(),
+      if (tags.isNotEmpty) 'tags': tags,
+      if (versionHistory.isNotEmpty)
+        'version_history': versionHistory.map((v) => v.toJson()).toList(),
+      'sections': sections.map((s) => s.toJson()).toList(),
+    };
+  }
+
+  FormDefinitionModel copyWith({
+    int? id,
+    String? name,
+    String? description,
+    FormMainType? mainType,
+    FormCategory? category,
+    String? customCategory,
+    String? categoryKey,
+    int? subCategoryId,
+    FormStatus? status,
+    String? globalSku,
+    String? version,
+    String? versionId,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    String? createdBy,
+    String? updatedBy,
+    List<FormContextType>? supportedContexts,
+    List<String>? tags,
+    List<FormVersionHistoryEntry>? versionHistory,
+    List<FormSectionModel>? sections,
+  }) {
+    return FormDefinitionModel(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      description: description ?? this.description,
+      mainType: mainType ?? this.mainType,
+      category: category ?? this.category,
+      customCategory: customCategory ?? this.customCategory,
+      categoryKey: categoryKey ?? this.categoryKey,
+      subCategoryId: subCategoryId ?? this.subCategoryId,
+      status: status ?? this.status,
+      globalSku: globalSku ?? this.globalSku,
+      version: version ?? this.version,
+      versionId: versionId ?? this.versionId,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      createdBy: createdBy ?? this.createdBy,
+      updatedBy: updatedBy ?? this.updatedBy,
+      supportedContexts: supportedContexts ?? this.supportedContexts,
+      tags: tags ?? this.tags,
+      versionHistory: versionHistory ?? this.versionHistory,
+      sections: sections ?? this.sections,
+    );
+  }
+}
+
+/// Sample material usage DTO for appointment treatment breakdown previews & PDFs
+class AppointmentTreatmentMaterial {
+  const AppointmentTreatmentMaterial({
+    required this.name,
+    required this.selectedQuantity,
+    required this.unitName,
+  });
+
+  final String name;
+  final int selectedQuantity;
+  final String unitName;
+}
+
+/// Sample detailed appointment treatment DTO for appointment treatment breakdown previews & PDFs
+class DetailedAppointmentTreatment {
+  const DetailedAppointmentTreatment({
+    this.treatmentName,
+    this.areaName,
+    this.sessionName,
+    this.treatmentCost,
+    this.material,
+  });
+
+  final String? treatmentName;
+  final String? areaName;
+  final String? sessionName;
+  final String? treatmentCost;
+  final AppointmentTreatmentMaterial? material;
+
+  static const List<DetailedAppointmentTreatment> sampleList =
+      <DetailedAppointmentTreatment>[
+        DetailedAppointmentTreatment(
+          treatmentName: 'Botox Neurotoxin Facial Rejuvenation',
+          areaName: 'Forehead, Glabella & Crow\'s Feet',
+          sessionName: 'Session 1',
+          treatmentCost: '\$450',
+          material: AppointmentTreatmentMaterial(
+            name: 'Botox Cosmetic 100U (Allergan)',
+            selectedQuantity: 36,
+            unitName: 'Units',
+          ),
+        ),
+      ];
+}

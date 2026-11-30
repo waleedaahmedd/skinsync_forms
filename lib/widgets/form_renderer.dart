@@ -1,0 +1,283 @@
+import 'package:skinsync_ui_kit/skinsync_ui_kit.dart';
+import '../bindings/binding_resolver.dart';
+import '../engine/conditional_logic_engine.dart';
+import '../engine/permission_resolver.dart';
+import '../engine/validation_engine.dart';
+import '../models/form_context.dart';
+import '../models/form_schema.dart';
+import 'widgets_registry.dart';
+
+class SkinSyncFormRenderer extends StatefulWidget {
+  const SkinSyncFormRenderer({
+    required this.formDefinition,
+    required this.formContext,
+    this.initialValues = const <String, dynamic>{},
+    this.isReadOnly = false,
+    this.audienceRole = FormAudienceRole.patient,
+    this.shrinkWrap = false,
+    this.physics,
+    this.showHeader = true,
+    this.onValuesChanged,
+    this.onSubmit,
+    this.submitLabel = 'Submit Form',
+    super.key,
+  });
+
+  final FormDefinitionModel formDefinition;
+  final FormContextHolder formContext;
+  final Map<String, dynamic> initialValues;
+  final bool isReadOnly;
+  final FormAudienceRole audienceRole;
+  final bool shrinkWrap;
+  final ScrollPhysics? physics;
+  final bool showHeader;
+  final ValueChanged<Map<String, dynamic>>? onValuesChanged;
+  final ValueChanged<Map<String, dynamic>>? onSubmit;
+  final String submitLabel;
+
+  @override
+  State<SkinSyncFormRenderer> createState() => SkinSyncFormRendererState();
+}
+
+class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
+  final Map<String, dynamic> _formValues = <String, dynamic>{};
+  final Map<String, String> _errors = <String, String>{};
+
+  Map<String, dynamic> get currentValues => Map<String, dynamic>.from(_formValues);
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeValues();
+  }
+
+  void _initializeValues() {
+    for (final section in widget.formDefinition.sections) {
+      for (final field in section.fields) {
+        final fieldKey = field.effectiveFieldKey;
+        if (widget.initialValues.containsKey(fieldKey)) {
+          _formValues[fieldKey] = widget.initialValues[fieldKey];
+        } else if (widget.initialValues.containsKey(field.id)) {
+          _formValues[fieldKey] = widget.initialValues[field.id];
+        } else {
+          final resolved = FormsBindingResolver.resolveFieldValue(
+            field.profileMapping ?? field.dataBinding?.entityKey,
+            field.defaultValue,
+            widget.formContext,
+          );
+          if (resolved != null) {
+            _formValues[fieldKey] = resolved;
+          }
+        }
+      }
+    }
+  }
+
+  void _updateFieldValue(String key, dynamic value) {
+    setState(() {
+      _formValues[key] = value;
+      _errors.remove(key);
+    });
+    widget.onValuesChanged?.call(Map<String, dynamic>.from(_formValues));
+  }
+
+  bool validateAndSubmit() {
+    final newErrors = <String, String>{};
+    for (final section in widget.formDefinition.sections) {
+      if (!FormsPermissionResolver.isSectionVisible(section, widget.audienceRole)) {
+        continue;
+      }
+      if (!FormsConditionalEngine.evaluateVisibility(
+        section.visibility,
+        _formValues,
+        formContext: widget.formContext,
+      )) {
+        continue;
+      }
+
+      for (final field in section.fields) {
+        if (!FormsPermissionResolver.isFieldVisible(field, widget.audienceRole)) {
+          continue;
+        }
+        if (!FormsConditionalEngine.evaluateVisibility(
+          field.visibility,
+          _formValues,
+          formContext: widget.formContext,
+        )) {
+          continue;
+        }
+        final fieldKey = field.effectiveFieldKey;
+        final value = _formValues[fieldKey];
+        final forceRequired = FormsConditionalEngine.evaluatesToRequired(
+          field.visibility,
+          _formValues,
+          formContext: widget.formContext,
+        );
+        final err = FormsValidationEngine.validateField(
+          field,
+          value,
+          forceRequired: forceRequired,
+        );
+        if (err != null) {
+          newErrors[fieldKey] = err;
+        }
+      }
+    }
+    setState(() {
+      _errors
+        ..clear()
+        ..addAll(newErrors);
+    });
+    if (newErrors.isEmpty) {
+      widget.onSubmit?.call(Map<String, dynamic>.from(_formValues));
+      return true;
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.formDefinition.sections.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: EdgeInsets.all(context.w(24)),
+          child: Text(
+            'No sections or fields configured in this form definition.',
+            style: CustomFonts.interGrey14w400,
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+
+    final visibleSections = widget.formDefinition.sections.where((section) {
+      if (!FormsPermissionResolver.isSectionVisible(section, widget.audienceRole)) {
+        return false;
+      }
+      return FormsConditionalEngine.evaluateVisibility(
+        section.visibility,
+        _formValues,
+        formContext: widget.formContext,
+      );
+    }).toList();
+
+    return ListView(
+      shrinkWrap: widget.shrinkWrap,
+      physics: widget.physics,
+      padding: EdgeInsets.all(context.w(16)),
+      children: [
+        if (widget.showHeader) ...[
+          Text(
+            widget.formDefinition.name,
+            style: CustomFonts.serifNavy24w400,
+          ),
+          if (widget.formDefinition.description != null &&
+              widget.formDefinition.description!.trim().isNotEmpty) ...[
+            SizedBox(height: context.h(6)),
+            Text(
+              FormsBindingResolver.parseTemplateString(
+                widget.formDefinition.description!,
+                widget.formContext,
+              ),
+              style: CustomFonts.interGrey14w400,
+            ),
+          ],
+          SizedBox(height: context.h(18)),
+        ],
+        ...visibleSections.map((section) {
+          return Container(
+            margin: EdgeInsets.only(bottom: context.h(18)),
+            padding: EdgeInsets.all(context.w(16)),
+            decoration: BoxDecoration(
+              color: CustomColors.white,
+              borderRadius: BorderRadius.circular(context.r(16)),
+              border: Border.all(color: CustomColors.divider),
+              boxShadow: AppShadows.card(context),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  FormsBindingResolver.parseTemplateString(
+                    section.title,
+                    widget.formContext,
+                  ),
+                  style: CustomFonts.interDarkGrey18w600.copyWith(
+                    color: CustomColors.purple,
+                  ),
+                ),
+                if (section.description != null &&
+                    section.description!.trim().isNotEmpty) ...[
+                  SizedBox(height: context.h(4)),
+                  Text(
+                    FormsBindingResolver.parseTemplateString(
+                      section.description!,
+                      widget.formContext,
+                    ),
+                    style: CustomFonts.interGrey13w400,
+                  ),
+                ],
+                Divider(height: context.h(24), color: CustomColors.divider),
+                ...section.fields.map((field) {
+                  if (!FormsPermissionResolver.isFieldVisible(
+                    field,
+                    widget.audienceRole,
+                  )) {
+                    return const SizedBox.shrink();
+                  }
+                  if (!FormsConditionalEngine.evaluateVisibility(
+                    field.visibility,
+                    _formValues,
+                    formContext: widget.formContext,
+                  )) {
+                    return const SizedBox.shrink();
+                  }
+
+                  final fieldKey = field.effectiveFieldKey;
+                  final isEditable = FormsPermissionResolver.canEditField(
+                    field,
+                    widget.audienceRole,
+                    widget.isReadOnly,
+                  );
+
+                  final parsedLabel = FormsBindingResolver.parseTemplateString(
+                    field.label,
+                    widget.formContext,
+                  );
+                  final parsedHelp = field.helpText != null
+                      ? FormsBindingResolver.parseTemplateString(
+                          field.helpText!,
+                          widget.formContext,
+                        )
+                      : null;
+                  final parsedField = field.copyWith(
+                    label: parsedLabel,
+                    helpText: parsedHelp,
+                  );
+
+                  return FormWidgetRendererDispatcher.renderField(
+                    context: context,
+                    field: parsedField,
+                    value: _formValues[fieldKey],
+                    onChanged: (val) => _updateFieldValue(fieldKey, val),
+                    isReadOnly: !isEditable,
+                    errorText: _errors[fieldKey],
+                  );
+                }),
+              ],
+            ),
+          );
+        }),
+        if (!widget.isReadOnly && widget.onSubmit != null) ...[
+          SizedBox(height: context.h(8)),
+          CustomButton(
+            text: widget.submitLabel,
+            backgroundColor: CustomColors.navy,
+            icon: Icons.check_circle_outline_rounded,
+            onPressed: validateAndSubmit,
+          ),
+        ],
+      ],
+    );
+  }
+}
