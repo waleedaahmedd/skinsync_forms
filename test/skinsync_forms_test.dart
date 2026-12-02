@@ -233,5 +233,24 @@ void main() {
       expect(find.text('Save Draft'), findsOneWidget);
       expect(find.text('Publish'), findsOneWidget);
     });
+
+    test('FormPrimaryCategory defines all 9 primary categories', () {
+      expect(FormPrimaryCategory.values.length, equals(9));
+      expect(FormPrimaryCategory.valuesList.length, equals(9));
+      expect(
+        FormPrimaryCategory.fromValue('clinic_to_patient'),
+        equals(FormPrimaryCategory.clinicToPatient),
+      );
+      expect(
+        FormPrimaryCategory.fromValue('employee_hr'),
+        equals(FormPrimaryCategory.employeeHr),
+      );
+      expect(
+        FormPrimaryCategory.tryFromValue(FormPrimaryCategory.allDocumentsValue),
+        isNull,
+      );
+      expect(FormPrimaryCategory.internalCompliance.allowsExternalPublish, isFalse);
+      expect(FormPrimaryCategory.websitePublicPolicies.allowsExternalPublish, isTrue);
+    });
   });
 }

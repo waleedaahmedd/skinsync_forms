@@ -1,6 +1,9 @@
 /// Professional Shared Forms Engine for SkinSync AI MedSpa Ecosystem
 library skinsync_forms;
 
+// Utils & Enums
+export 'utils/enums.dart';
+
 // Models & Schema
 export 'models/form_schema.dart';
 export 'models/form_context.dart';
