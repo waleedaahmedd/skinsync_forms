@@ -57,6 +57,23 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
         type.label,
         fallbackSuffix: 'field_${sec.fields.length + 1}',
       ),
+      isRequired: type == FormDynamicFieldType.attestationCheckboxes,
+      isReadOnly: type == FormDynamicFieldType.paymentAuthorizationSummary,
+      options: type == FormDynamicFieldType.attestationCheckboxes
+          ? const <String>[
+              'I have reviewed the summary details and applicable terms.',
+              'I confirm my authorization as described above.',
+            ]
+          : const <String>[],
+      paymentAuthConfig: type == FormDynamicFieldType.paymentAuthorizationSummary
+          ? const PaymentAuthorizationConfig()
+          : null,
+      policyConfig: type == FormDynamicFieldType.policyDisclosureBlock
+          ? const PolicyDisclosureConfig()
+          : null,
+      attestationConfig: type == FormDynamicFieldType.attestationCheckboxes
+          ? const AttestationCheckboxesConfig()
+          : null,
       order: sec.fields.length + 1,
     );
 
@@ -219,6 +236,8 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
       ],
       'Consent & Signatures': const [
         FormDynamicFieldType.legalClause,
+        FormDynamicFieldType.policyDisclosureBlock,
+        FormDynamicFieldType.attestationCheckboxes,
         FormDynamicFieldType.initials,
         FormDynamicFieldType.signature,
       ],
@@ -229,6 +248,7 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
         FormDynamicFieldType.treatmentAreaSelector,
         FormDynamicFieldType.productInventorySelector,
         FormDynamicFieldType.pricingFinancialField,
+        FormDynamicFieldType.paymentAuthorizationSummary,
       ],
       'Layout & Media': const [
         FormDynamicFieldType.sectionHeading,
@@ -527,6 +547,129 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
                     onChanged: (val) =>
                         _updateSelectedField(field.copyWith(isReadOnly: val)),
                   ),
+                  if (field.type ==
+                      FormDynamicFieldType.paymentAuthorizationSummary) ...[
+                    SizedBox(height: context.h(12)),
+                    DropdownButtonFormField<PaymentAuthorizationMode>(
+                      initialValue:
+                          (field.paymentAuthConfig ??
+                                  const PaymentAuthorizationConfig())
+                              .mode,
+                      decoration: const InputDecoration(
+                        labelText: 'Authorization Mode',
+                      ),
+                      items: PaymentAuthorizationMode.values
+                          .map(
+                            (m) => DropdownMenuItem(
+                              value: m,
+                              child: Text(m.label),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (mode) {
+                        if (mode == null) return;
+                        final cfg =
+                            field.paymentAuthConfig ??
+                            const PaymentAuthorizationConfig();
+                        _updateSelectedField(
+                          field.copyWith(
+                            paymentAuthConfig: cfg.copyWith(mode: mode),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                  if (field.type ==
+                      FormDynamicFieldType.policyDisclosureBlock) ...[
+                    SizedBox(height: context.h(12)),
+                    TextFormField(
+                      initialValue:
+                          (field.policyConfig ?? const PolicyDisclosureConfig())
+                              .policySourceKey,
+                      style: CustomFonts.interDarkGrey14w400,
+                      decoration: const InputDecoration(
+                        labelText: 'Policy Source Key',
+                      ),
+                      onChanged: (val) {
+                        final cfg =
+                            field.policyConfig ?? const PolicyDisclosureConfig();
+                        _updateSelectedField(
+                          field.copyWith(
+                            policyConfig: cfg.copyWith(policySourceKey: val),
+                          ),
+                        );
+                      },
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      activeTrackColor: CustomColors.purple,
+                      title: Text(
+                        'Require Acknowledgment',
+                        style: CustomFonts.interDarkGrey14w500,
+                      ),
+                      value:
+                          (field.policyConfig ?? const PolicyDisclosureConfig())
+                              .requireAcknowledgment,
+                      onChanged: (val) {
+                        final cfg =
+                            field.policyConfig ?? const PolicyDisclosureConfig();
+                        _updateSelectedField(
+                          field.copyWith(
+                            policyConfig: cfg.copyWith(
+                              requireAcknowledgment: val,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                  if (field.type ==
+                      FormDynamicFieldType.attestationCheckboxes) ...[
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      activeTrackColor: CustomColors.purple,
+                      title: Text(
+                        'Never Precheck',
+                        style: CustomFonts.interDarkGrey14w500,
+                      ),
+                      value:
+                          (field.attestationConfig ??
+                                  const AttestationCheckboxesConfig())
+                              .neverPrecheck,
+                      onChanged: (val) {
+                        final cfg =
+                            field.attestationConfig ??
+                            const AttestationCheckboxesConfig();
+                        _updateSelectedField(
+                          field.copyWith(
+                            attestationConfig: cfg.copyWith(neverPrecheck: val),
+                          ),
+                        );
+                      },
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      activeTrackColor: CustomColors.purple,
+                      title: Text(
+                        'Require All Checked',
+                        style: CustomFonts.interDarkGrey14w500,
+                      ),
+                      value:
+                          (field.attestationConfig ??
+                                  const AttestationCheckboxesConfig())
+                              .requireAll,
+                      onChanged: (val) {
+                        final cfg =
+                            field.attestationConfig ??
+                            const AttestationCheckboxesConfig();
+                        _updateSelectedField(
+                          field.copyWith(
+                            attestationConfig: cfg.copyWith(requireAll: val),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ],
               ),
             ),

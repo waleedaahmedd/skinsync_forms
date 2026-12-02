@@ -778,6 +778,10 @@ enum FormDynamicFieldType {
     'pricing_financial_field',
     'Pricing & Financial Calculation Widget',
   ),
+  paymentAuthorizationSummary(
+    'payment_authorization_summary',
+    'Payment Authorization Breakdown',
+  ),
   treatmentPlanQuoteBuilder(
     'treatment_plan_quote_builder',
     'Treatment Plan / Quote Builder',
@@ -785,6 +789,14 @@ enum FormDynamicFieldType {
   dynamicDataTable(
     'dynamic_data_table',
     'Dynamic Data Table & Record Listing',
+  ),
+  policyDisclosureBlock(
+    'policy_disclosure_block',
+    'Versioned Policy Disclosure Block',
+  ),
+  attestationCheckboxes(
+    'attestation_checkboxes',
+    'Attestation & Consent Checkboxes',
   );
 
   const FormDynamicFieldType(this.value, this.label);
@@ -811,6 +823,15 @@ enum FormDynamicFieldType {
         return FormDynamicFieldType.productInventorySelector;
       case 'pricing_summary':
         return FormDynamicFieldType.pricingFinancialField;
+      case 'payment_authorization':
+      case 'payment_auth_summary':
+        return FormDynamicFieldType.paymentAuthorizationSummary;
+      case 'policy_disclosure':
+      case 'cancellation_refund_policy':
+        return FormDynamicFieldType.policyDisclosureBlock;
+      case 'attestation':
+      case 'financial_acknowledgment':
+        return FormDynamicFieldType.attestationCheckboxes;
       case 'dynamic_table':
         return FormDynamicFieldType.dynamicDataTable;
     }
@@ -827,7 +848,8 @@ enum FormDynamicFieldType {
       this == FormDynamicFieldType.multiCheckbox ||
       this == FormDynamicFieldType.yesNo ||
       this == FormDynamicFieldType.anatomicalMapping ||
-      this == FormDynamicFieldType.treatmentAreaSelector;
+      this == FormDynamicFieldType.treatmentAreaSelector ||
+      this == FormDynamicFieldType.attestationCheckboxes;
 
   bool get supportsContraindicationAlerts =>
       this == FormDynamicFieldType.yesNo ||
@@ -845,6 +867,7 @@ enum FormDynamicFieldType {
       this == FormDynamicFieldType.productInventorySelector ||
       this == FormDynamicFieldType.productUsageRecord ||
       this == FormDynamicFieldType.pricingFinancialField ||
+      this == FormDynamicFieldType.paymentAuthorizationSummary ||
       this == FormDynamicFieldType.treatmentPlanQuoteBuilder ||
       this == FormDynamicFieldType.dynamicDataTable;
 
@@ -967,6 +990,16 @@ enum PatientProfileKey {
     'Clinic: Active Pricing Catalog Tier',
     'Clinic',
   ),
+  clinicCancellationRefundPolicy(
+    'clinic.cancellation_refund_policy',
+    'Clinic: Cancellation & Refund Policy',
+    'Clinic',
+  ),
+  clinicPolicyVersion(
+    'clinic.policy_version',
+    'Clinic: Active Policy Version',
+    'Clinic',
+  ),
 
   // 5. Appointment Entity (appointment.*)
   appointmentId('appointment.id', 'Appointment: Unique ID', 'Appointment'),
@@ -1001,6 +1034,16 @@ enum PatientProfileKey {
   appointmentTreatments(
     'appointment.treatments',
     'Appointment: Linked Catalog Treatments',
+    'Appointment',
+  ),
+  appointmentApprovedScopeVersion(
+    'appointment.approved_scope_version',
+    'Appointment: Approved Scope Version',
+    'Appointment',
+  ),
+  appointmentPackageVersion(
+    'appointment.package_version',
+    'Appointment: Package Version',
     'Appointment',
   ),
 
@@ -1129,6 +1172,36 @@ enum PatientProfileKey {
   amountPaid('payment.amount_paid', 'Payment: Amount Paid', 'Financials'),
   payable('payment.payable', 'Payment: Total Payable', 'Financials'),
   discount('payment.discount', 'Payment: Discount', 'Financials'),
+  paymentDepositCreditApplied(
+    'payment.deposit_credit_applied',
+    'Payment: Deposit / Credit Applied',
+    'Financials',
+  ),
+  paymentConfirmedChargeAmount(
+    'payment.confirmed_charge_amount',
+    'Payment: Confirmed Charge Amount',
+    'Financials',
+  ),
+  paymentMaxHoldAmount(
+    'payment.max_hold_amount',
+    'Payment: Maximum Authorization Hold',
+    'Financials',
+  ),
+  paymentMethodSummary(
+    'payment.method_summary',
+    'Payment: Method Summary (Card / Last 4)',
+    'Financials',
+  ),
+  paymentTiming(
+    'payment.payment_timing',
+    'Payment: Charge / Capture Timing',
+    'Financials',
+  ),
+  paymentAuthorizationMode(
+    'payment.authorization_mode',
+    'Payment: Authorization Mode (Charge / Hold)',
+    'Financials',
+  ),
 
   // 10. Form & Document Metadata (form.* / document.*)
   documentSignedDate(
@@ -1139,6 +1212,11 @@ enum PatientProfileKey {
   documentSignatureAudit(
     'document.signature_audit',
     'Document: E-Signature Audit Hash & IP',
+    'Document',
+  ),
+  documentSignedPackageVersion(
+    'document.signed_package_version',
+    'Document: Signed Package Version',
     'Document',
   );
 
@@ -1258,6 +1336,10 @@ enum PatientProfileKey {
         return '9454 Wilshire Blvd, Beverly Hills, CA 90212';
       case PatientProfileKey.clinicPricingTier:
         return 'Flagship Tier A (Beverly Hills)';
+      case PatientProfileKey.clinicCancellationRefundPolicy:
+        return 'Cancellations require 24 hours advance notice. Deposits are credited toward rescheduled appointments within 30 days.';
+      case PatientProfileKey.clinicPolicyVersion:
+        return 'Policy v1.0';
       case PatientProfileKey.appointmentId:
         return 'APT-2026-9876';
       case PatientProfileKey.appointmentKey:
@@ -1278,6 +1360,10 @@ enum PatientProfileKey {
         return 'Please arrive 10 minutes early with clean, makeup-free skin.';
       case PatientProfileKey.appointmentTreatments:
         return 'Botox Neurotoxin Facial Rejuvenation (TRT-BTX-001)';
+      case PatientProfileKey.appointmentApprovedScopeVersion:
+        return 'v3';
+      case PatientProfileKey.appointmentPackageVersion:
+        return 'v3';
       case PatientProfileKey.treatmentId:
         return 'TRT-101';
       case PatientProfileKey.treatmentCategoryId:
@@ -1346,11 +1432,510 @@ enum PatientProfileKey {
         return '\$450';
       case PatientProfileKey.discount:
         return '10%';
+      case PatientProfileKey.paymentDepositCreditApplied:
+        return '\$0.00';
+      case PatientProfileKey.paymentConfirmedChargeAmount:
+        return '\$280.00';
+      case PatientProfileKey.paymentMaxHoldAmount:
+        return '\$350.00';
+      case PatientProfileKey.paymentMethodSummary:
+        return 'Visa ending 4242';
+      case PatientProfileKey.paymentTiming:
+        return 'After provider confirms treatment and before treatment begins.';
+      case PatientProfileKey.paymentAuthorizationMode:
+        return 'charge';
       case PatientProfileKey.documentSignedDate:
         return 'Nov 29, 2026 • 11:15 AM';
       case PatientProfileKey.documentSignatureAudit:
         return 'SHA256:9f86d081884c7d659a2feaa0c55ad015 • Verified E-Sign';
+      case PatientProfileKey.documentSignedPackageVersion:
+        return 'v3';
     }
+  }
+}
+
+/// Payment authorization settlement mode (Direct Charge vs. Authorization Hold)
+enum PaymentAuthorizationMode {
+  charge('charge', 'Direct Charge'),
+  hold('hold', 'Authorization Hold');
+
+  const PaymentAuthorizationMode(this.value, this.label);
+
+  final String value;
+  final String label;
+
+  static PaymentAuthorizationMode fromString(String? val) {
+    final v = val?.toLowerCase().trim();
+    return PaymentAuthorizationMode.values.firstWhere(
+      (e) => e.value == v || e.name.toLowerCase() == v,
+      orElse: () => PaymentAuthorizationMode.charge,
+    );
+  }
+}
+
+/// Reusable itemized row inside a Payment Authorization Breakdown table
+class PaymentAuthorizationLineItem {
+  const PaymentAuthorizationLineItem({
+    required this.id,
+    required this.label,
+    this.calculation = '',
+    this.amount = '',
+  });
+
+  factory PaymentAuthorizationLineItem.fromJson(Map<String, dynamic> json) {
+    return PaymentAuthorizationLineItem(
+      id: json['id']?.toString() ?? 'item_1',
+      label: json['label'] as String? ?? json['item'] as String? ?? '',
+      calculation: json['calculation'] as String? ?? '',
+      amount: json['amount']?.toString() ?? '',
+    );
+  }
+
+  final String id;
+  final String label;
+  final String calculation;
+  final String amount;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'id': id,
+    'label': label,
+    'calculation': calculation,
+    'amount': amount,
+  };
+
+  PaymentAuthorizationLineItem copyWith({
+    String? id,
+    String? label,
+    String? calculation,
+    String? amount,
+  }) {
+    return PaymentAuthorizationLineItem(
+      id: id ?? this.id,
+      label: label ?? this.label,
+      calculation: calculation ?? this.calculation,
+      amount: amount ?? this.amount,
+    );
+  }
+}
+
+/// Reusable configuration for the Payment Authorization Breakdown widget.
+/// Supports both Direct Charge mode and Optional Authorization Hold mode without
+/// showing charge language when the processor is only placing a hold.
+class PaymentAuthorizationConfig {
+  const PaymentAuthorizationConfig({
+    this.mode = PaymentAuthorizationMode.charge,
+    this.currency = 'USD',
+    this.itemColumnHeader = 'Item',
+    this.calculationColumnHeader = 'Calculation',
+    this.amountColumnHeader = 'Amount',
+    this.lineItems = const <PaymentAuthorizationLineItem>[],
+    this.showDepositCreditRow = true,
+    this.depositCreditLabel = 'Deposit / credit applied',
+    this.depositCreditNote = 'None',
+    this.depositCreditAmount = '{{payment.deposit_credit_applied}}',
+    this.confirmedChargeLabel = 'Confirmed amount to charge',
+    this.confirmedChargeTimingNote = 'Before treatment',
+    this.confirmedChargeAmount = '{{payment.confirmed_charge_amount}}',
+    this.maxHoldLabel = 'Maximum authorization hold',
+    this.maxHoldAmount = '{{payment.max_hold_amount}}',
+    this.actualChargeCalculationText =
+        'Actual charge is calculated from confirmed delivered units/items and will not exceed the maximum hold.',
+    this.captureTimingText =
+        'Final capture occurs after provider confirmation of completed treatment.',
+    this.releaseExplanationText =
+        'Any unused authorization hold amount is automatically released according to your card issuer timeline.',
+    this.showPaymentMethod = true,
+    this.paymentMethodLabel = 'Payment method',
+    this.paymentMethodTemplate = '{{payment.method_summary}}',
+    this.showPaymentTiming = true,
+    this.paymentTimingLabel = 'Payment timing',
+    this.paymentTimingTemplate = '{{payment.payment_timing}}',
+    this.lockForPatient = true,
+  });
+
+  factory PaymentAuthorizationConfig.fromJson(Map<String, dynamic> json) {
+    final rawItems =
+        (json['line_items'] ?? json['lineItems']) as List<dynamic>?;
+    return PaymentAuthorizationConfig(
+      mode: PaymentAuthorizationMode.fromString(json['mode'] as String?),
+      currency: json['currency'] as String? ?? 'USD',
+      itemColumnHeader:
+          json['item_column_header'] as String? ??
+          json['itemColumnHeader'] as String? ??
+          'Item',
+      calculationColumnHeader:
+          json['calculation_column_header'] as String? ??
+          json['calculationColumnHeader'] as String? ??
+          'Calculation',
+      amountColumnHeader:
+          json['amount_column_header'] as String? ??
+          json['amountColumnHeader'] as String? ??
+          'Amount',
+      lineItems:
+          rawItems
+              ?.whereType<Map<String, dynamic>>()
+              .map(PaymentAuthorizationLineItem.fromJson)
+              .toList() ??
+          const <PaymentAuthorizationLineItem>[],
+      showDepositCreditRow:
+          json['show_deposit_credit_row'] as bool? ??
+          json['showDepositCreditRow'] as bool? ??
+          true,
+      depositCreditLabel:
+          json['deposit_credit_label'] as String? ??
+          json['depositCreditLabel'] as String? ??
+          'Deposit / credit applied',
+      depositCreditNote:
+          json['deposit_credit_note'] as String? ??
+          json['depositCreditNote'] as String? ??
+          'None',
+      depositCreditAmount:
+          json['deposit_credit_amount'] as String? ??
+          json['depositCreditAmount'] as String? ??
+          '{{payment.deposit_credit_applied}}',
+      confirmedChargeLabel:
+          json['confirmed_charge_label'] as String? ??
+          json['confirmedChargeLabel'] as String? ??
+          'Confirmed amount to charge',
+      confirmedChargeTimingNote:
+          json['confirmed_charge_timing_note'] as String? ??
+          json['confirmedChargeTimingNote'] as String? ??
+          'Before treatment',
+      confirmedChargeAmount:
+          json['confirmed_charge_amount'] as String? ??
+          json['confirmedChargeAmount'] as String? ??
+          '{{payment.confirmed_charge_amount}}',
+      maxHoldLabel:
+          json['max_hold_label'] as String? ??
+          json['maxHoldLabel'] as String? ??
+          'Maximum authorization hold',
+      maxHoldAmount:
+          json['max_hold_amount'] as String? ??
+          json['maxHoldAmount'] as String? ??
+          '{{payment.max_hold_amount}}',
+      actualChargeCalculationText:
+          json['actual_charge_calculation_text'] as String? ??
+          json['actualChargeCalculationText'] as String? ??
+          'Actual charge is calculated from confirmed delivered units/items and will not exceed the maximum hold.',
+      captureTimingText:
+          json['capture_timing_text'] as String? ??
+          json['captureTimingText'] as String? ??
+          'Final capture occurs after provider confirmation of completed treatment.',
+      releaseExplanationText:
+          json['release_explanation_text'] as String? ??
+          json['releaseExplanationText'] as String? ??
+          'Any unused authorization hold amount is automatically released according to your card issuer timeline.',
+      showPaymentMethod:
+          json['show_payment_method'] as bool? ??
+          json['showPaymentMethod'] as bool? ??
+          true,
+      paymentMethodLabel:
+          json['payment_method_label'] as String? ??
+          json['paymentMethodLabel'] as String? ??
+          'Payment method',
+      paymentMethodTemplate:
+          json['payment_method_template'] as String? ??
+          json['paymentMethodTemplate'] as String? ??
+          '{{payment.method_summary}}',
+      showPaymentTiming:
+          json['show_payment_timing'] as bool? ??
+          json['showPaymentTiming'] as bool? ??
+          true,
+      paymentTimingLabel:
+          json['payment_timing_label'] as String? ??
+          json['paymentTimingLabel'] as String? ??
+          'Payment timing',
+      paymentTimingTemplate:
+          json['payment_timing_template'] as String? ??
+          json['paymentTimingTemplate'] as String? ??
+          '{{payment.payment_timing}}',
+      lockForPatient:
+          json['lock_for_patient'] as bool? ??
+          json['lockForPatient'] as bool? ??
+          true,
+    );
+  }
+
+  final PaymentAuthorizationMode mode;
+  final String currency;
+  final String itemColumnHeader;
+  final String calculationColumnHeader;
+  final String amountColumnHeader;
+  final List<PaymentAuthorizationLineItem> lineItems;
+  final bool showDepositCreditRow;
+  final String depositCreditLabel;
+  final String depositCreditNote;
+  final String depositCreditAmount;
+  final String confirmedChargeLabel;
+  final String confirmedChargeTimingNote;
+  final String confirmedChargeAmount;
+  final String maxHoldLabel;
+  final String maxHoldAmount;
+  final String actualChargeCalculationText;
+  final String captureTimingText;
+  final String releaseExplanationText;
+  final bool showPaymentMethod;
+  final String paymentMethodLabel;
+  final String paymentMethodTemplate;
+  final bool showPaymentTiming;
+  final String paymentTimingLabel;
+  final String paymentTimingTemplate;
+  final bool lockForPatient;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'mode': mode.value,
+    'currency': currency,
+    'item_column_header': itemColumnHeader,
+    'calculation_column_header': calculationColumnHeader,
+    'amount_column_header': amountColumnHeader,
+    'line_items': lineItems.map((e) => e.toJson()).toList(),
+    'show_deposit_credit_row': showDepositCreditRow,
+    'deposit_credit_label': depositCreditLabel,
+    'deposit_credit_note': depositCreditNote,
+    'deposit_credit_amount': depositCreditAmount,
+    'confirmed_charge_label': confirmedChargeLabel,
+    'confirmed_charge_timing_note': confirmedChargeTimingNote,
+    'confirmed_charge_amount': confirmedChargeAmount,
+    'max_hold_label': maxHoldLabel,
+    'max_hold_amount': maxHoldAmount,
+    'actual_charge_calculation_text': actualChargeCalculationText,
+    'capture_timing_text': captureTimingText,
+    'release_explanation_text': releaseExplanationText,
+    'show_payment_method': showPaymentMethod,
+    'payment_method_label': paymentMethodLabel,
+    'payment_method_template': paymentMethodTemplate,
+    'show_payment_timing': showPaymentTiming,
+    'payment_timing_label': paymentTimingLabel,
+    'payment_timing_template': paymentTimingTemplate,
+    'lock_for_patient': lockForPatient,
+  };
+
+  PaymentAuthorizationConfig copyWith({
+    PaymentAuthorizationMode? mode,
+    String? currency,
+    String? itemColumnHeader,
+    String? calculationColumnHeader,
+    String? amountColumnHeader,
+    List<PaymentAuthorizationLineItem>? lineItems,
+    bool? showDepositCreditRow,
+    String? depositCreditLabel,
+    String? depositCreditNote,
+    String? depositCreditAmount,
+    String? confirmedChargeLabel,
+    String? confirmedChargeTimingNote,
+    String? confirmedChargeAmount,
+    String? maxHoldLabel,
+    String? maxHoldAmount,
+    String? actualChargeCalculationText,
+    String? captureTimingText,
+    String? releaseExplanationText,
+    bool? showPaymentMethod,
+    String? paymentMethodLabel,
+    String? paymentMethodTemplate,
+    bool? showPaymentTiming,
+    String? paymentTimingLabel,
+    String? paymentTimingTemplate,
+    bool? lockForPatient,
+  }) {
+    return PaymentAuthorizationConfig(
+      mode: mode ?? this.mode,
+      currency: currency ?? this.currency,
+      itemColumnHeader: itemColumnHeader ?? this.itemColumnHeader,
+      calculationColumnHeader:
+          calculationColumnHeader ?? this.calculationColumnHeader,
+      amountColumnHeader: amountColumnHeader ?? this.amountColumnHeader,
+      lineItems: lineItems ?? this.lineItems,
+      showDepositCreditRow: showDepositCreditRow ?? this.showDepositCreditRow,
+      depositCreditLabel: depositCreditLabel ?? this.depositCreditLabel,
+      depositCreditNote: depositCreditNote ?? this.depositCreditNote,
+      depositCreditAmount: depositCreditAmount ?? this.depositCreditAmount,
+      confirmedChargeLabel: confirmedChargeLabel ?? this.confirmedChargeLabel,
+      confirmedChargeTimingNote:
+          confirmedChargeTimingNote ?? this.confirmedChargeTimingNote,
+      confirmedChargeAmount:
+          confirmedChargeAmount ?? this.confirmedChargeAmount,
+      maxHoldLabel: maxHoldLabel ?? this.maxHoldLabel,
+      maxHoldAmount: maxHoldAmount ?? this.maxHoldAmount,
+      actualChargeCalculationText:
+          actualChargeCalculationText ?? this.actualChargeCalculationText,
+      captureTimingText: captureTimingText ?? this.captureTimingText,
+      releaseExplanationText:
+          releaseExplanationText ?? this.releaseExplanationText,
+      showPaymentMethod: showPaymentMethod ?? this.showPaymentMethod,
+      paymentMethodLabel: paymentMethodLabel ?? this.paymentMethodLabel,
+      paymentMethodTemplate:
+          paymentMethodTemplate ?? this.paymentMethodTemplate,
+      showPaymentTiming: showPaymentTiming ?? this.showPaymentTiming,
+      paymentTimingLabel: paymentTimingLabel ?? this.paymentTimingLabel,
+      paymentTimingTemplate:
+          paymentTimingTemplate ?? this.paymentTimingTemplate,
+      lockForPatient: lockForPatient ?? this.lockForPatient,
+    );
+  }
+}
+
+/// Reusable configuration for the clinic-injected Versioned Policy Disclosure Block
+class PolicyDisclosureConfig {
+  const PolicyDisclosureConfig({
+    this.policySourceKey = 'clinic.cancellation_refund_policy',
+    this.policyVersionSourceKey = 'clinic.policy_version',
+    this.policyVersionLabel = '',
+    this.fallbackPolicyText = '',
+    this.emptyPolicyNotice =
+        'No clinic policy text is currently supplied for this disclosure block.',
+    this.showVersionBadge = true,
+    this.warnWhenEmpty = true,
+    this.requireAcknowledgment = false,
+    this.acknowledgmentLabel =
+        'I have reviewed the applicable policy terms above.',
+  });
+
+  factory PolicyDisclosureConfig.fromJson(Map<String, dynamic> json) {
+    return PolicyDisclosureConfig(
+      policySourceKey:
+          json['policy_source_key'] as String? ??
+          json['policySourceKey'] as String? ??
+          'clinic.cancellation_refund_policy',
+      policyVersionSourceKey:
+          json['policy_version_source_key'] as String? ??
+          json['policyVersionSourceKey'] as String? ??
+          'clinic.policy_version',
+      policyVersionLabel:
+          json['policy_version_label'] as String? ??
+          json['policyVersionLabel'] as String? ??
+          '',
+      fallbackPolicyText:
+          json['fallback_policy_text'] as String? ??
+          json['fallbackPolicyText'] as String? ??
+          '',
+      emptyPolicyNotice:
+          json['empty_policy_notice'] as String? ??
+          json['emptyPolicyNotice'] as String? ??
+          'No clinic policy text is currently supplied for this disclosure block.',
+      showVersionBadge:
+          json['show_version_badge'] as bool? ??
+          json['showVersionBadge'] as bool? ??
+          true,
+      warnWhenEmpty:
+          json['warn_when_empty'] as bool? ??
+          json['warnWhenEmpty'] as bool? ??
+          true,
+      requireAcknowledgment:
+          json['require_acknowledgment'] as bool? ??
+          json['requireAcknowledgment'] as bool? ??
+          false,
+      acknowledgmentLabel:
+          json['acknowledgment_label'] as String? ??
+          json['acknowledgmentLabel'] as String? ??
+          'I have reviewed the applicable policy terms above.',
+    );
+  }
+
+  final String policySourceKey;
+  final String policyVersionSourceKey;
+  final String policyVersionLabel;
+  final String fallbackPolicyText;
+  final String emptyPolicyNotice;
+  final bool showVersionBadge;
+  final bool warnWhenEmpty;
+  final bool requireAcknowledgment;
+  final String acknowledgmentLabel;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'policy_source_key': policySourceKey,
+    'policy_version_source_key': policyVersionSourceKey,
+    if (policyVersionLabel.isNotEmpty)
+      'policy_version_label': policyVersionLabel,
+    if (fallbackPolicyText.isNotEmpty)
+      'fallback_policy_text': fallbackPolicyText,
+    'empty_policy_notice': emptyPolicyNotice,
+    'show_version_badge': showVersionBadge,
+    'warn_when_empty': warnWhenEmpty,
+    'require_acknowledgment': requireAcknowledgment,
+    'acknowledgment_label': acknowledgmentLabel,
+  };
+
+  PolicyDisclosureConfig copyWith({
+    String? policySourceKey,
+    String? policyVersionSourceKey,
+    String? policyVersionLabel,
+    String? fallbackPolicyText,
+    String? emptyPolicyNotice,
+    bool? showVersionBadge,
+    bool? warnWhenEmpty,
+    bool? requireAcknowledgment,
+    String? acknowledgmentLabel,
+  }) {
+    return PolicyDisclosureConfig(
+      policySourceKey: policySourceKey ?? this.policySourceKey,
+      policyVersionSourceKey:
+          policyVersionSourceKey ?? this.policyVersionSourceKey,
+      policyVersionLabel: policyVersionLabel ?? this.policyVersionLabel,
+      fallbackPolicyText: fallbackPolicyText ?? this.fallbackPolicyText,
+      emptyPolicyNotice: emptyPolicyNotice ?? this.emptyPolicyNotice,
+      showVersionBadge: showVersionBadge ?? this.showVersionBadge,
+      warnWhenEmpty: warnWhenEmpty ?? this.warnWhenEmpty,
+      requireAcknowledgment:
+          requireAcknowledgment ?? this.requireAcknowledgment,
+      acknowledgmentLabel: acknowledgmentLabel ?? this.acknowledgmentLabel,
+    );
+  }
+}
+
+/// Reusable configuration for Unprechecked Attestation & Consent Checkboxes with
+/// structured timestamped evidence capture.
+class AttestationCheckboxesConfig {
+  const AttestationCheckboxesConfig({
+    this.neverPrecheck = true,
+    this.requireAll = true,
+    this.captureTimestampEvidence = true,
+    this.evidenceTag = 'attestation',
+  });
+
+  factory AttestationCheckboxesConfig.fromJson(Map<String, dynamic> json) {
+    return AttestationCheckboxesConfig(
+      neverPrecheck:
+          json['never_precheck'] as bool? ??
+          json['neverPrecheck'] as bool? ??
+          true,
+      requireAll:
+          json['require_all'] as bool? ?? json['requireAll'] as bool? ?? true,
+      captureTimestampEvidence:
+          json['capture_timestamp_evidence'] as bool? ??
+          json['captureTimestampEvidence'] as bool? ??
+          true,
+      evidenceTag:
+          json['evidence_tag'] as String? ??
+          json['evidenceTag'] as String? ??
+          'attestation',
+    );
+  }
+
+  final bool neverPrecheck;
+  final bool requireAll;
+  final bool captureTimestampEvidence;
+  final String evidenceTag;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'never_precheck': neverPrecheck,
+    'require_all': requireAll,
+    'capture_timestamp_evidence': captureTimestampEvidence,
+    'evidence_tag': evidenceTag,
+  };
+
+  AttestationCheckboxesConfig copyWith({
+    bool? neverPrecheck,
+    bool? requireAll,
+    bool? captureTimestampEvidence,
+    String? evidenceTag,
+  }) {
+    return AttestationCheckboxesConfig(
+      neverPrecheck: neverPrecheck ?? this.neverPrecheck,
+      requireAll: requireAll ?? this.requireAll,
+      captureTimestampEvidence:
+          captureTimestampEvidence ?? this.captureTimestampEvidence,
+      evidenceTag: evidenceTag ?? this.evidenceTag,
+    );
   }
 }
 
@@ -1679,10 +2264,9 @@ class ConditionalRuleClause {
     if (sourceKey.isEmpty) {
       return true;
     }
-    final dynamic parentAnswer = isContextSource
-        ? (contextValues ?? FormTemplateParser.sampleMap)[sourceKey]
-        : (answers[sourceKey] ??
-              (contextValues ?? FormTemplateParser.sampleMap)[sourceKey]);
+    final dynamic parentAnswer = answers.containsKey(sourceKey)
+        ? answers[sourceKey]
+        : (contextValues ?? FormTemplateParser.sampleMap)[sourceKey];
 
     switch (operator) {
       case VisibilityOperator.equals:
@@ -1692,16 +2276,40 @@ class ConditionalRuleClause {
         return parentAnswer?.toString().trim().toLowerCase() !=
             value?.toString().trim().toLowerCase();
       case VisibilityOperator.contains:
+        final needle = value?.toString().trim().toLowerCase() ?? '';
         if (parentAnswer is List) {
-          return parentAnswer
-              .map((e) => e.toString().toLowerCase())
-              .contains(value?.toString().toLowerCase());
+          return parentAnswer.any((e) {
+            if (e is Map) {
+              if (e['checked'] != true) return false;
+              final stmt = (e['statement'] ?? e['label'] ?? '')
+                  .toString()
+                  .toLowerCase();
+              return stmt == needle || (needle.isNotEmpty && stmt.contains(needle));
+            }
+            final text = e.toString().toLowerCase();
+            return text == needle || (needle.isNotEmpty && text.contains(needle));
+          });
         }
-        return parentAnswer?.toString().toLowerCase().contains(
-                  value?.toString().toLowerCase() ?? '',
-                ) ??
-            false;
+        if (parentAnswer is Map) {
+          return parentAnswer.values.any(
+            (v) => v.toString().toLowerCase().contains(needle),
+          );
+        }
+        return parentAnswer?.toString().toLowerCase().contains(needle) ?? false;
       case VisibilityOperator.isTrue:
+        if (parentAnswer is List) {
+          if (parentAnswer.isEmpty) return false;
+          if (parentAnswer.every((e) => e is Map)) {
+            return parentAnswer.every((e) => (e as Map)['checked'] == true);
+          }
+          return true;
+        }
+        if (parentAnswer is Map) {
+          if (parentAnswer.containsKey('acknowledged')) {
+            return parentAnswer['acknowledged'] == true;
+          }
+          return parentAnswer.isNotEmpty;
+        }
         return parentAnswer == true ||
             parentAnswer?.toString().toLowerCase() == 'yes' ||
             parentAnswer?.toString().toLowerCase() == 'true' ||
@@ -1710,6 +2318,19 @@ class ConditionalRuleClause {
                 parentAnswer.toString().toLowerCase() != 'no' &&
                 parentAnswer.toString().toLowerCase() != 'false');
       case VisibilityOperator.isFalse:
+        if (parentAnswer is List) {
+          if (parentAnswer.isEmpty) return true;
+          if (parentAnswer.every((e) => e is Map)) {
+            return !parentAnswer.every((e) => (e as Map)['checked'] == true);
+          }
+          return false;
+        }
+        if (parentAnswer is Map) {
+          if (parentAnswer.containsKey('acknowledged')) {
+            return parentAnswer['acknowledged'] != true;
+          }
+          return parentAnswer.isEmpty;
+        }
         return parentAnswer == false ||
             parentAnswer?.toString().toLowerCase() == 'no' ||
             parentAnswer?.toString().toLowerCase() == 'false' ||
@@ -1961,6 +2582,9 @@ class FormDynamicFieldModel {
     this.profileMapping,
     this.dataBinding,
     this.catalogConfig,
+    this.paymentAuthConfig,
+    this.policyConfig,
+    this.attestationConfig,
     this.rolePermissions = const FieldRolePermissions(),
     this.validationRules,
     ConditionalVisibilityRule? visibility,
@@ -2025,6 +2649,29 @@ class FormDynamicFieldModel {
               json['catalog_config'] as Map<String, dynamic>,
             )
           : null,
+      paymentAuthConfig:
+          (json['payment_auth_config'] ?? json['paymentAuthConfig'])
+              is Map<String, dynamic>
+          ? PaymentAuthorizationConfig.fromJson(
+              (json['payment_auth_config'] ?? json['paymentAuthConfig'])
+                  as Map<String, dynamic>,
+            )
+          : null,
+      policyConfig:
+          (json['policy_config'] ?? json['policyConfig']) is Map<String, dynamic>
+          ? PolicyDisclosureConfig.fromJson(
+              (json['policy_config'] ?? json['policyConfig'])
+                  as Map<String, dynamic>,
+            )
+          : null,
+      attestationConfig:
+          (json['attestation_config'] ?? json['attestationConfig'])
+              is Map<String, dynamic>
+          ? AttestationCheckboxesConfig.fromJson(
+              (json['attestation_config'] ?? json['attestationConfig'])
+                  as Map<String, dynamic>,
+            )
+          : null,
       rolePermissions: json['role_permissions'] is Map<String, dynamic>
           ? FieldRolePermissions.fromJson(
               json['role_permissions'] as Map<String, dynamic>,
@@ -2080,6 +2727,9 @@ class FormDynamicFieldModel {
   final String? profileMapping;
   final FieldDataBindingConfig? dataBinding;
   final CatalogWidgetConfig? catalogConfig;
+  final PaymentAuthorizationConfig? paymentAuthConfig;
+  final PolicyDisclosureConfig? policyConfig;
+  final AttestationCheckboxesConfig? attestationConfig;
   final FieldRolePermissions rolePermissions;
   final FieldValidationRules? validationRules;
   final ConditionalVisibilityRule? visibility;
@@ -2163,6 +2813,11 @@ class FormDynamicFieldModel {
       'profile_mapping': profileMapping ?? dataBinding?.entityKey,
       if (dataBinding != null) 'data_binding': dataBinding!.toJson(),
       if (catalogConfig != null) 'catalog_config': catalogConfig!.toJson(),
+      if (paymentAuthConfig != null)
+        'payment_auth_config': paymentAuthConfig!.toJson(),
+      if (policyConfig != null) 'policy_config': policyConfig!.toJson(),
+      if (attestationConfig != null)
+        'attestation_config': attestationConfig!.toJson(),
       'role_permissions': rolePermissions.toJson(),
       if (validationRules != null && validationRules!.hasAnyRule)
         'validation_rules': validationRules!.toJson(),
@@ -2195,6 +2850,9 @@ class FormDynamicFieldModel {
     String? profileMapping,
     FieldDataBindingConfig? dataBinding,
     CatalogWidgetConfig? catalogConfig,
+    PaymentAuthorizationConfig? paymentAuthConfig,
+    PolicyDisclosureConfig? policyConfig,
+    AttestationCheckboxesConfig? attestationConfig,
     FieldRolePermissions? rolePermissions,
     FieldValidationRules? validationRules,
     ConditionalVisibilityRule? visibility,
@@ -2206,6 +2864,9 @@ class FormDynamicFieldModel {
     bool clearProfileMapping = false,
     bool clearDataBinding = false,
     bool clearCatalogConfig = false,
+    bool clearPaymentAuthConfig = false,
+    bool clearPolicyConfig = false,
+    bool clearAttestationConfig = false,
     bool clearValidationRules = false,
     bool clearVisibility = false,
   }) {
@@ -2228,6 +2889,15 @@ class FormDynamicFieldModel {
       catalogConfig: clearCatalogConfig
           ? null
           : (catalogConfig ?? this.catalogConfig),
+      paymentAuthConfig: clearPaymentAuthConfig
+          ? null
+          : (paymentAuthConfig ?? this.paymentAuthConfig),
+      policyConfig: clearPolicyConfig
+          ? null
+          : (policyConfig ?? this.policyConfig),
+      attestationConfig: clearAttestationConfig
+          ? null
+          : (attestationConfig ?? this.attestationConfig),
       rolePermissions: rolePermissions ?? this.rolePermissions,
       validationRules: clearValidationRules
           ? null

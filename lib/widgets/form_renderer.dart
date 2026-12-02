@@ -55,6 +55,12 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
     for (final section in widget.formDefinition.sections) {
       for (final field in section.fields) {
         final fieldKey = field.effectiveFieldKey;
+        // Enforce never-precheck guard for editable attestation checkboxes
+        if (field.type == FormDynamicFieldType.attestationCheckboxes &&
+            (field.attestationConfig?.neverPrecheck ?? true) &&
+            !widget.isReadOnly) {
+          continue;
+        }
         if (widget.initialValues.containsKey(fieldKey)) {
           _formValues[fieldKey] = widget.initialValues[fieldKey];
         } else if (widget.initialValues.containsKey(field.id)) {
@@ -262,6 +268,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
                     onChanged: (val) => _updateFieldValue(fieldKey, val),
                     isReadOnly: !isEditable,
                     errorText: _errors[fieldKey],
+                    formContext: widget.formContext,
                   );
                 }),
               ],

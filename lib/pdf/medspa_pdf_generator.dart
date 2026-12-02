@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import '../bindings/binding_resolver.dart';
 import '../models/form_context.dart';
 import '../models/form_schema.dart';
 import '../models/form_submission.dart';
@@ -12,6 +13,357 @@ class MedSpaPdfGenerator {
   static const PdfColor _brandNavy = PdfColor.fromInt(0xFF0B132A);
   static const PdfColor _brandLightPurple = PdfColor.fromInt(0xFFF3EEFC);
   static const PdfColor _brandGreen = PdfColor.fromInt(0xFF0CB77E);
+
+  static String _resolve(String template, FormContextHolder formContext) {
+    if (template.isEmpty) return '';
+    return FormsBindingResolver.parseTemplateString(template, formContext);
+  }
+
+  static pw.Widget _buildFieldPdfWidget(
+    FormDynamicFieldModel field,
+    dynamic val,
+    FormContextHolder formContext,
+  ) {
+    if (field.type == FormDynamicFieldType.paymentAuthorizationSummary) {
+      final cfg = field.paymentAuthConfig ?? const PaymentAuthorizationConfig();
+      final contextModeRaw = formContext.resolveValue(
+        'payment.authorization_mode',
+      );
+      final effectiveMode =
+          contextModeRaw != null && contextModeRaw.toString().trim().isNotEmpty
+              ? PaymentAuthorizationMode.fromString(contextModeRaw.toString())
+              : cfg.mode;
+      final isHoldMode = effectiveMode == PaymentAuthorizationMode.hold;
+
+      final rawContextItems = formContext.paymentData['line_items'];
+      final items = rawContextItems is List
+          ? rawContextItems
+                .whereType<Map<String, dynamic>>()
+                .map(PaymentAuthorizationLineItem.fromJson)
+                .toList()
+          : cfg.lineItems;
+
+      final rows = <pw.TableRow>[
+        pw.TableRow(
+          decoration: const pw.BoxDecoration(color: _brandLightPurple),
+          children: [
+            pw.Padding(
+              padding: const pw.EdgeInsets.all(6),
+              child: pw.Text(
+                cfg.itemColumnHeader,
+                style: pw.TextStyle(
+                  fontSize: 9,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ),
+            pw.Padding(
+              padding: const pw.EdgeInsets.all(6),
+              child: pw.Text(
+                cfg.calculationColumnHeader,
+                style: pw.TextStyle(
+                  fontSize: 9,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ),
+            pw.Padding(
+              padding: const pw.EdgeInsets.all(6),
+              child: pw.Text(
+                cfg.amountColumnHeader,
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(
+                  fontSize: 9,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+        ...items.map(
+          (item) => pw.TableRow(
+            children: [
+              pw.Padding(
+                padding: const pw.EdgeInsets.all(6),
+                child: pw.Text(
+                  _resolve(item.label, formContext),
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+              ),
+              pw.Padding(
+                padding: const pw.EdgeInsets.all(6),
+                child: pw.Text(
+                  _resolve(item.calculation, formContext),
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+              ),
+              pw.Padding(
+                padding: const pw.EdgeInsets.all(6),
+                child: pw.Text(
+                  _resolve(item.amount, formContext),
+                  textAlign: pw.TextAlign.right,
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ];
+
+      if (cfg.showDepositCreditRow) {
+        rows.add(
+          pw.TableRow(
+            children: [
+              pw.Padding(
+                padding: const pw.EdgeInsets.all(6),
+                child: pw.Text(
+                  _resolve(cfg.depositCreditLabel, formContext),
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+              ),
+              pw.Padding(
+                padding: const pw.EdgeInsets.all(6),
+                child: pw.Text(
+                  _resolve(cfg.depositCreditNote, formContext),
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+              ),
+              pw.Padding(
+                padding: const pw.EdgeInsets.all(6),
+                child: pw.Text(
+                  _resolve(cfg.depositCreditAmount, formContext),
+                  textAlign: pw.TextAlign.right,
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+
+      rows.add(
+        pw.TableRow(
+          decoration: const pw.BoxDecoration(color: PdfColors.grey100),
+          children: [
+            pw.Padding(
+              padding: const pw.EdgeInsets.all(6),
+              child: pw.Text(
+                isHoldMode
+                    ? _resolve(cfg.maxHoldLabel, formContext)
+                    : _resolve(cfg.confirmedChargeLabel, formContext),
+                style: pw.TextStyle(
+                  fontSize: 9,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ),
+            pw.Padding(
+              padding: const pw.EdgeInsets.all(6),
+              child: pw.Text(
+                isHoldMode
+                    ? 'Temporary authorization hold'
+                    : _resolve(cfg.confirmedChargeTimingNote, formContext),
+                style: const pw.TextStyle(fontSize: 9),
+              ),
+            ),
+            pw.Padding(
+              padding: const pw.EdgeInsets.all(6),
+              child: pw.Text(
+                isHoldMode
+                    ? _resolve(cfg.maxHoldAmount, formContext)
+                    : _resolve(cfg.confirmedChargeAmount, formContext),
+                textAlign: pw.TextAlign.right,
+                style: pw.TextStyle(
+                  fontSize: 9,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+      return pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 10),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              '${field.label} (${isHoldMode ? 'Authorization Hold Mode' : 'Direct Charge Mode'})',
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
+            ),
+            pw.SizedBox(height: 4),
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+              columnWidths: const {
+                0: pw.FlexColumnWidth(5),
+                1: pw.FlexColumnWidth(4),
+                2: pw.FlexColumnWidth(3),
+              },
+              children: rows,
+            ),
+            if (isHoldMode) ...[
+              pw.SizedBox(height: 4),
+              pw.Text(
+                'Actual Charge Calculation: ${_resolve(cfg.actualChargeCalculationText, formContext)}',
+                style: const pw.TextStyle(fontSize: 8.5),
+              ),
+              pw.Text(
+                'Capture Timing: ${_resolve(cfg.captureTimingText, formContext)}',
+                style: const pw.TextStyle(fontSize: 8.5),
+              ),
+              pw.Text(
+                'Hold Release: ${_resolve(cfg.releaseExplanationText, formContext)}',
+                style: const pw.TextStyle(fontSize: 8.5),
+              ),
+            ],
+            if (cfg.showPaymentMethod) ...[
+              pw.SizedBox(height: 4),
+              pw.Text(
+                '${cfg.paymentMethodLabel}: ${_resolve(cfg.paymentMethodTemplate, formContext)}',
+                style: const pw.TextStyle(fontSize: 9),
+              ),
+            ],
+            if (!isHoldMode && cfg.showPaymentTiming)
+              pw.Text(
+                '${cfg.paymentTimingLabel}: ${_resolve(cfg.paymentTimingTemplate, formContext)}',
+                style: const pw.TextStyle(fontSize: 9),
+              ),
+          ],
+        ),
+      );
+    }
+
+    if (field.type == FormDynamicFieldType.policyDisclosureBlock) {
+      final cfg = field.policyConfig ?? const PolicyDisclosureConfig();
+      final livePolicy =
+          formContext.resolveValue(cfg.policySourceKey)?.toString().trim() ??
+          '';
+      final fallbackPolicy = cfg.fallbackPolicyText.trim().isNotEmpty
+          ? _resolve(cfg.fallbackPolicyText, formContext)
+          : '';
+      final resolvedPolicy = livePolicy.isNotEmpty
+          ? livePolicy
+          : (fallbackPolicy.isNotEmpty
+                ? fallbackPolicy
+                : cfg.emptyPolicyNotice);
+      final liveVersion = cfg.policyVersionSourceKey.isNotEmpty
+          ? formContext.resolveValue(cfg.policyVersionSourceKey)?.toString()
+          : null;
+      final version =
+          (liveVersion != null && liveVersion.trim().isNotEmpty)
+              ? liveVersion.trim()
+              : cfg.policyVersionLabel.trim();
+      final acked =
+          val == true || (val is Map && val['acknowledged'] == true);
+      final ackAt = val is Map ? val['acknowledged_at']?.toString() : null;
+
+      return pw.Container(
+        margin: const pw.EdgeInsets.only(bottom: 10),
+        padding: const pw.EdgeInsets.all(8),
+        decoration: pw.BoxDecoration(
+          border: pw.Border.all(color: PdfColors.grey400, width: 0.6),
+          borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+        ),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              version.isNotEmpty ? '${field.label} [$version]' : field.label,
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
+            ),
+            pw.SizedBox(height: 4),
+            pw.Text(resolvedPolicy, style: const pw.TextStyle(fontSize: 9)),
+            if (cfg.requireAcknowledgment) ...[
+              pw.SizedBox(height: 4),
+              pw.Text(
+                '${acked ? '[X]' : '[ ]'} ${_resolve(cfg.acknowledgmentLabel, formContext)}'
+                '${ackAt != null && ackAt.isNotEmpty ? ' ($ackAt)' : ''}',
+                style: const pw.TextStyle(fontSize: 8.5),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    if (field.type == FormDynamicFieldType.attestationCheckboxes) {
+      final statements = field.options
+          .map((o) => _resolve(o, formContext))
+          .toList();
+      final checkedByIndex = <int, bool>{};
+      final checkedAtByIndex = <int, String?>{};
+      if (val is List) {
+        if (val.isNotEmpty && val.every((e) => e is Map)) {
+          for (var i = 0; i < val.length; i++) {
+            final m = val[i] as Map;
+            final idx = (m['index'] as num?)?.toInt() ?? i;
+            checkedByIndex[idx] = m['checked'] == true;
+            checkedAtByIndex[idx] = m['checked_at']?.toString();
+          }
+        } else {
+          final selected = val.map((e) => e.toString()).toSet();
+          for (var i = 0; i < statements.length; i++) {
+            checkedByIndex[i] =
+                selected.contains(statements[i]) ||
+                selected.contains(field.options[i]);
+          }
+        }
+      }
+      return pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 10),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              field.label,
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
+            ),
+            pw.SizedBox(height: 4),
+            ...statements.asMap().entries.map((entry) {
+              final i = entry.key;
+              final isChecked = checkedByIndex[i] ?? false;
+              final ts = checkedAtByIndex[i];
+              return pw.Padding(
+                padding: const pw.EdgeInsets.only(bottom: 3),
+                child: pw.Text(
+                  '${isChecked ? '[X]' : '[ ]'} ${entry.value}'
+                  '${ts != null && ts.isNotEmpty ? ' [Evidence: $ts]' : ''}',
+                  style: const pw.TextStyle(fontSize: 9),
+                ),
+              );
+            }),
+          ],
+        ),
+      );
+    }
+
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(bottom: 8),
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Expanded(
+            flex: 2,
+            child: pw.Text(
+              '${field.label}:',
+              style: pw.TextStyle(
+                fontWeight: pw.FontWeight.bold,
+                fontSize: 10,
+              ),
+            ),
+          ),
+          pw.Expanded(
+            flex: 3,
+            child: pw.Text(
+              (val ?? 'Not answered').toString(),
+              style: const pw.TextStyle(fontSize: 10),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   static Future<Uint8List> generateFormPdf({
     required FormDefinitionModel formDefinition,
@@ -147,33 +499,8 @@ class MedSpaPdfGenerator {
                   final fieldKey = field.effectiveFieldKey;
                   final val =
                       submission.responses[fieldKey] ??
-                      submission.responses[field.id] ??
-                      'Not answered';
-                  return pw.Padding(
-                    padding: const pw.EdgeInsets.only(bottom: 8),
-                    child: pw.Row(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.Expanded(
-                          flex: 2,
-                          child: pw.Text(
-                            '${field.label}:',
-                            style: pw.TextStyle(
-                              fontWeight: pw.FontWeight.bold,
-                              fontSize: 10,
-                            ),
-                          ),
-                        ),
-                        pw.Expanded(
-                          flex: 3,
-                          child: pw.Text(
-                            val.toString(),
-                            style: const pw.TextStyle(fontSize: 10),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
+                      submission.responses[field.id];
+                  return _buildFieldPdfWidget(field, val, formContext);
                 }),
                 pw.Divider(),
               ],

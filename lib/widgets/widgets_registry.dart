@@ -1,4 +1,6 @@
 import 'package:skinsync_ui_kit/skinsync_ui_kit.dart';
+import '../bindings/binding_resolver.dart';
+import '../models/form_context.dart';
 import '../models/form_schema.dart';
 
 class FormWidgetRendererDispatcher {
@@ -11,6 +13,7 @@ class FormWidgetRendererDispatcher {
     required ValueChanged<dynamic> onChanged,
     required bool isReadOnly,
     String? errorText,
+    FormContextHolder? formContext,
   }) {
     final effectiveReadOnly = isReadOnly || field.isReadOnly;
 
@@ -207,6 +210,32 @@ class FormWidgetRendererDispatcher {
           onChanged,
           effectiveReadOnly,
           errorText,
+        );
+      case FormDynamicFieldType.paymentAuthorizationSummary:
+        return _buildPaymentAuthorizationWidget(
+          context,
+          field,
+          formContext,
+        );
+      case FormDynamicFieldType.policyDisclosureBlock:
+        return _buildPolicyDisclosureWidget(
+          context,
+          field,
+          value,
+          onChanged,
+          effectiveReadOnly,
+          errorText,
+          formContext,
+        );
+      case FormDynamicFieldType.attestationCheckboxes:
+        return _buildAttestationCheckboxesWidget(
+          context,
+          field,
+          value,
+          onChanged,
+          effectiveReadOnly,
+          errorText,
+          formContext,
         );
       case FormDynamicFieldType.dynamicDataTable:
       case FormDynamicFieldType.repeatableList:
@@ -1362,6 +1391,706 @@ class FormWidgetRendererDispatcher {
                   onChanged([...records, 'Entry ${records.length + 1}']);
                 },
               ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  static String _resolveTemplate(
+    String template,
+    FormContextHolder? formContext,
+  ) {
+    if (template.isEmpty) return '';
+    if (formContext != null) {
+      return FormsBindingResolver.parseTemplateString(template, formContext);
+    }
+    return FormTemplateParser.parse(template);
+  }
+
+  static Widget _buildPaymentAuthorizationWidget(
+    BuildContext context,
+    FormDynamicFieldModel field,
+    FormContextHolder? formContext,
+  ) {
+    final cfg = field.paymentAuthConfig ?? const PaymentAuthorizationConfig();
+    final contextModeRaw = formContext?.resolveValue(
+      'payment.authorization_mode',
+    );
+    final effectiveMode =
+        contextModeRaw != null && contextModeRaw.toString().trim().isNotEmpty
+            ? PaymentAuthorizationMode.fromString(contextModeRaw.toString())
+            : cfg.mode;
+    final isHoldMode = effectiveMode == PaymentAuthorizationMode.hold;
+
+    final rawContextItems = formContext?.paymentData['line_items'];
+    final items = rawContextItems is List
+        ? rawContextItems
+              .whereType<Map<String, dynamic>>()
+              .map(PaymentAuthorizationLineItem.fromJson)
+              .toList()
+        : cfg.lineItems;
+
+    final depositAmount = _resolveTemplate(
+      cfg.depositCreditAmount,
+      formContext,
+    );
+    final chargeAmount = _resolveTemplate(
+      cfg.confirmedChargeAmount,
+      formContext,
+    );
+    final maxHoldAmount = _resolveTemplate(cfg.maxHoldAmount, formContext);
+    final paymentMethod = _resolveTemplate(
+      cfg.paymentMethodTemplate,
+      formContext,
+    );
+    final paymentTiming = _resolveTemplate(
+      cfg.paymentTimingTemplate,
+      formContext,
+    );
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: context.h(16)),
+      child: Container(
+        decoration: BoxDecoration(
+          color: CustomColors.white,
+          borderRadius: BorderRadius.circular(context.r(14)),
+          border: Border.all(
+            color: isHoldMode
+                ? CustomColors.blue.withValues(alpha: 0.45)
+                : CustomColors.purple.withValues(alpha: 0.35),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: context.w(14),
+                vertical: context.h(10),
+              ),
+              decoration: BoxDecoration(
+                color: isHoldMode
+                    ? CustomColors.lightBlue.withValues(alpha: 0.55)
+                    : CustomColors.lightPurple.withValues(alpha: 0.7),
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(context.r(13)),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    isHoldMode
+                        ? Icons.lock_clock_outlined
+                        : Icons.receipt_long_rounded,
+                    size: context.sp(18),
+                    color: isHoldMode ? CustomColors.blue : CustomColors.purple,
+                  ),
+                  SizedBox(width: context.w(8)),
+                  Expanded(
+                    child: Text(
+                      field.label,
+                      style: CustomFonts.interDarkGrey14w600,
+                    ),
+                  ),
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: context.w(8),
+                      vertical: context.h(3),
+                    ),
+                    decoration: BoxDecoration(
+                      color: CustomColors.white,
+                      borderRadius: BorderRadius.circular(
+                        CustomColors.radiusPill,
+                      ),
+                    ),
+                    child: Text(
+                      isHoldMode ? 'Authorization Hold' : 'Direct Charge',
+                      style: isHoldMode
+                          ? CustomFonts.interDarkGrey12w600.copyWith(
+                              color: CustomColors.blue,
+                            )
+                          : CustomFonts.interPurple10w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.all(context.w(12)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 3-Column Header
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: context.w(8),
+                      vertical: context.h(6),
+                    ),
+                    decoration: BoxDecoration(
+                      color: CustomColors.offWhite,
+                      borderRadius: BorderRadius.circular(context.r(6)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 5,
+                          child: Text(
+                            cfg.itemColumnHeader,
+                            style: CustomFonts.interDarkGrey12w600,
+                          ),
+                        ),
+                        Expanded(
+                          flex: 4,
+                          child: Text(
+                            cfg.calculationColumnHeader,
+                            style: CustomFonts.interDarkGrey12w600,
+                          ),
+                        ),
+                        Expanded(
+                          flex: 3,
+                          child: Text(
+                            cfg.amountColumnHeader,
+                            style: CustomFonts.interDarkGrey12w600,
+                            textAlign: TextAlign.right,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(height: context.h(6)),
+                  if (items.isEmpty)
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: context.w(8),
+                        vertical: context.h(8),
+                      ),
+                      child: Text(
+                        'Itemized line items will be populated from the active appointment or clinic configuration.',
+                        style: CustomFonts.interGrey12w400,
+                      ),
+                    )
+                  else
+                    ...items.map((item) {
+                      return Container(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: context.w(8),
+                          vertical: context.h(7),
+                        ),
+                        decoration: const BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: CustomColors.divider),
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              flex: 5,
+                              child: Text(
+                                _resolveTemplate(item.label, formContext),
+                                style: CustomFonts.interDarkGrey13w500,
+                              ),
+                            ),
+                            Expanded(
+                              flex: 4,
+                              child: Text(
+                                _resolveTemplate(item.calculation, formContext),
+                                style: CustomFonts.interGrey12w400,
+                              ),
+                            ),
+                            Expanded(
+                              flex: 3,
+                              child: Text(
+                                _resolveTemplate(item.amount, formContext),
+                                style: CustomFonts.interDarkGrey13w600,
+                                textAlign: TextAlign.right,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  if (cfg.showDepositCreditRow)
+                    Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: context.w(8),
+                        vertical: context.h(7),
+                      ),
+                      decoration: const BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(color: CustomColors.divider),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: Text(
+                              _resolveTemplate(
+                                cfg.depositCreditLabel,
+                                formContext,
+                              ),
+                              style: CustomFonts.interDarkGrey13w400,
+                            ),
+                          ),
+                          Expanded(
+                            flex: 4,
+                            child: Text(
+                              _resolveTemplate(
+                                cfg.depositCreditNote,
+                                formContext,
+                              ),
+                              style: CustomFonts.interGrey12w400,
+                            ),
+                          ),
+                          Expanded(
+                            flex: 3,
+                            child: Text(
+                              depositAmount,
+                              style: CustomFonts.interDarkGrey13w500,
+                              textAlign: TextAlign.right,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  // Summary Row: strictly mode-aware (NEVER show charge language in hold mode)
+                  Container(
+                    margin: EdgeInsets.only(top: context.h(6)),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: context.w(8),
+                      vertical: context.h(8),
+                    ),
+                    decoration: BoxDecoration(
+                      color: isHoldMode
+                          ? CustomColors.lightBlue.withValues(alpha: 0.4)
+                          : CustomColors.lightPurple.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(context.r(8)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 5,
+                          child: Text(
+                            isHoldMode
+                                ? _resolveTemplate(
+                                    cfg.maxHoldLabel,
+                                    formContext,
+                                  )
+                                : _resolveTemplate(
+                                    cfg.confirmedChargeLabel,
+                                    formContext,
+                                  ),
+                            style: CustomFonts.interDarkGrey13w600,
+                          ),
+                        ),
+                        Expanded(
+                          flex: 4,
+                          child: Text(
+                            isHoldMode
+                                ? 'Temporary authorization hold'
+                                : _resolveTemplate(
+                                    cfg.confirmedChargeTimingNote,
+                                    formContext,
+                                  ),
+                            style: CustomFonts.interGrey12w500,
+                          ),
+                        ),
+                        Expanded(
+                          flex: 3,
+                          child: Text(
+                            isHoldMode ? maxHoldAmount : chargeAmount,
+                            style: CustomFonts.interPurple14w600.copyWith(
+                              color: isHoldMode
+                                  ? CustomColors.blue
+                                  : CustomColors.purple,
+                            ),
+                            textAlign: TextAlign.right,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (isHoldMode) ...[
+                    SizedBox(height: context.h(10)),
+                    Container(
+                      width: double.infinity,
+                      padding: EdgeInsets.all(context.w(10)),
+                      decoration: BoxDecoration(
+                        color: CustomColors.offWhite,
+                        borderRadius: BorderRadius.circular(context.r(8)),
+                        border: Border.all(
+                          color: CustomColors.blue.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Actual Charge Calculation: ${_resolveTemplate(cfg.actualChargeCalculationText, formContext)}',
+                            style: CustomFonts.interDarkGrey12w400,
+                          ),
+                          SizedBox(height: context.h(4)),
+                          Text(
+                            'Capture Timing: ${_resolveTemplate(cfg.captureTimingText, formContext)}',
+                            style: CustomFonts.interDarkGrey12w400,
+                          ),
+                          SizedBox(height: context.h(4)),
+                          Text(
+                            'Hold Release: ${_resolveTemplate(cfg.releaseExplanationText, formContext)}',
+                            style: CustomFonts.interDarkGrey12w400,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (cfg.showPaymentMethod ||
+                      (!isHoldMode && cfg.showPaymentTiming)) ...[
+                    SizedBox(height: context.h(10)),
+                    if (cfg.showPaymentMethod)
+                      Padding(
+                        padding: EdgeInsets.only(bottom: context.h(4)),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${cfg.paymentMethodLabel}: ',
+                              style: CustomFonts.interDarkGrey13w600,
+                            ),
+                            Expanded(
+                              child: Text(
+                                paymentMethod,
+                                style: CustomFonts.interDarkGrey13w400,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (!isHoldMode && cfg.showPaymentTiming)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${cfg.paymentTimingLabel}: ',
+                            style: CustomFonts.interDarkGrey13w600,
+                          ),
+                          Expanded(
+                            child: Text(
+                              paymentTiming,
+                              style: CustomFonts.interDarkGrey13w400,
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Widget _buildPolicyDisclosureWidget(
+    BuildContext context,
+    FormDynamicFieldModel field,
+    dynamic value,
+    ValueChanged<dynamic> onChanged,
+    bool isReadOnly,
+    String? errorText,
+    FormContextHolder? formContext,
+  ) {
+    final cfg = field.policyConfig ?? const PolicyDisclosureConfig();
+    final rawLivePolicy = formContext?.resolveValue(cfg.policySourceKey);
+    final livePolicy = rawLivePolicy?.toString().trim() ?? '';
+    final fallbackPolicy = cfg.fallbackPolicyText.trim().isNotEmpty
+        ? _resolveTemplate(cfg.fallbackPolicyText, formContext)
+        : '';
+    final resolvedPolicy = livePolicy.isNotEmpty ? livePolicy : fallbackPolicy;
+
+    final rawLiveVersion = cfg.policyVersionSourceKey.isNotEmpty
+        ? formContext?.resolveValue(cfg.policyVersionSourceKey)
+        : null;
+    final resolvedVersion =
+        (rawLiveVersion != null && rawLiveVersion.toString().trim().isNotEmpty)
+            ? rawLiveVersion.toString().trim()
+            : cfg.policyVersionLabel.trim();
+
+    final isEmpty = resolvedPolicy.isEmpty;
+    final isAcked =
+        value == true ||
+        value?.toString().toLowerCase() == 'true' ||
+        (value is Map && value['acknowledged'] == true);
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: context.h(16)),
+      child: Container(
+        padding: EdgeInsets.all(context.w(14)),
+        decoration: BoxDecoration(
+          color: isEmpty && cfg.warnWhenEmpty
+              ? const Color(0xFFFFFBEB)
+              : CustomColors.ivory,
+          borderRadius: BorderRadius.circular(context.r(12)),
+          border: Border.all(
+            color: isEmpty && cfg.warnWhenEmpty
+                ? const Color(0xFFF59E0B).withValues(alpha: 0.6)
+                : CustomColors.divider,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  isEmpty && cfg.warnWhenEmpty
+                      ? Icons.warning_amber_rounded
+                      : Icons.policy_outlined,
+                  size: context.sp(18),
+                  color: isEmpty && cfg.warnWhenEmpty
+                      ? const Color(0xFFD97706)
+                      : CustomColors.purple,
+                ),
+                SizedBox(width: context.w(8)),
+                Expanded(
+                  child: Text(
+                    field.label,
+                    style: CustomFonts.interDarkGrey14w600,
+                  ),
+                ),
+                if (cfg.showVersionBadge && resolvedVersion.isNotEmpty)
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: context.w(8),
+                      vertical: context.h(3),
+                    ),
+                    decoration: BoxDecoration(
+                      color: CustomColors.lightPurple,
+                      borderRadius: BorderRadius.circular(
+                        CustomColors.radiusPill,
+                      ),
+                    ),
+                    child: Text(
+                      resolvedVersion,
+                      style: CustomFonts.interPurple10w700,
+                    ),
+                  ),
+              ],
+            ),
+            SizedBox(height: context.h(8)),
+            Text(
+              isEmpty ? cfg.emptyPolicyNotice : resolvedPolicy,
+              style: isEmpty
+                  ? CustomFonts.interGrey13w400.copyWith(
+                      fontStyle: FontStyle.italic,
+                    )
+                  : CustomFonts.interDarkGrey13w400.copyWith(height: 1.45),
+            ),
+            if (cfg.requireAcknowledgment) ...[
+              SizedBox(height: context.h(8)),
+              Material(
+                type: MaterialType.transparency,
+                child: CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  activeColor: CustomColors.purple,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(
+                    _resolveTemplate(cfg.acknowledgmentLabel, formContext) +
+                        (field.isRequired ? ' *' : ''),
+                    style: CustomFonts.interDarkGrey13w500,
+                  ),
+                  value: isAcked,
+                  onChanged: isReadOnly
+                      ? null
+                      : (checked) {
+                          final nextChecked = checked ?? false;
+                          onChanged(<String, dynamic>{
+                            'acknowledged': nextChecked,
+                            'policy_source_key': cfg.policySourceKey,
+                            'policy_version': resolvedVersion,
+                            'policy_text': resolvedPolicy,
+                            'acknowledged_at': nextChecked
+                                ? DateTime.now().toIso8601String()
+                                : null,
+                          });
+                        },
+                ),
+              ),
+            ],
+            if (errorText != null) ...[
+              SizedBox(height: context.h(4)),
+              Text(errorText, style: CustomFonts.interRed12w400),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Widget _buildAttestationCheckboxesWidget(
+    BuildContext context,
+    FormDynamicFieldModel field,
+    dynamic value,
+    ValueChanged<dynamic> onChanged,
+    bool isReadOnly,
+    String? errorText,
+    FormContextHolder? formContext,
+  ) {
+    final cfg = field.attestationConfig ?? const AttestationCheckboxesConfig();
+    final statements = field.options
+        .map((opt) => _resolveTemplate(opt, formContext))
+        .toList();
+
+    final checkedByIndex = <int, bool>{};
+    final timestampByIndex = <int, String?>{};
+
+    if (value is List) {
+      if (value.isNotEmpty && value.every((e) => e is Map)) {
+        for (var idx = 0; idx < value.length; idx++) {
+          final entry = value[idx] as Map;
+          final entryIndex = (entry['index'] as num?)?.toInt() ?? idx;
+          checkedByIndex[entryIndex] = entry['checked'] == true;
+          timestampByIndex[entryIndex] = entry['checked_at']?.toString();
+        }
+      } else {
+        final selectedSet = value.map((e) => e.toString()).toSet();
+        for (var i = 0; i < statements.length; i++) {
+          if (selectedSet.contains(statements[i]) ||
+              selectedSet.contains(field.options[i])) {
+            checkedByIndex[i] = true;
+          }
+        }
+      }
+    } else if (value is Map) {
+      for (var i = 0; i < statements.length; i++) {
+        final v = value[statements[i]] ?? value[i.toString()];
+        if (v == true) checkedByIndex[i] = true;
+      }
+    }
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: context.h(16)),
+      child: BorderedContainerWidget(
+        padding: EdgeInsets.all(context.w(12)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    field.label + (field.isRequired ? ' *' : ''),
+                    style: CustomFonts.interDarkGrey14w600,
+                  ),
+                ),
+                if (cfg.requireAll)
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: context.w(8),
+                      vertical: context.h(2),
+                    ),
+                    decoration: BoxDecoration(
+                      color: CustomColors.lightPurple,
+                      borderRadius: BorderRadius.circular(
+                        CustomColors.radiusPill,
+                      ),
+                    ),
+                    child: Text(
+                      'All Required',
+                      style: CustomFonts.interPurple10w700,
+                    ),
+                  ),
+              ],
+            ),
+            if (field.helpText != null && field.helpText!.isNotEmpty) ...[
+              SizedBox(height: context.h(4)),
+              Text(field.helpText!, style: CustomFonts.interGrey12w400),
+            ],
+            SizedBox(height: context.h(8)),
+            if (statements.isEmpty)
+              Text(
+                'No attestation statements configured.',
+                style: CustomFonts.interGrey12w400,
+              )
+            else
+              Material(
+                type: MaterialType.transparency,
+                child: Column(
+                  children: statements.asMap().entries.map((entry) {
+                    final i = entry.key;
+                    final statement = entry.value;
+                    final isChecked = checkedByIndex[i] ?? false;
+                    final checkedAt = timestampByIndex[i];
+
+                    return CheckboxListTile(
+                      key: ValueKey('attestation_${field.id}_$i'),
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      activeColor: CustomColors.purple,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text(
+                        statement,
+                        style: CustomFonts.interDarkGrey13w500.copyWith(
+                          height: 1.35,
+                        ),
+                      ),
+                      subtitle:
+                          cfg.captureTimestampEvidence &&
+                              isChecked &&
+                              checkedAt != null &&
+                              checkedAt.isNotEmpty
+                          ? Text(
+                              'Checked at $checkedAt',
+                              style: CustomFonts.interGrey12w400,
+                            )
+                          : null,
+                      value: isChecked,
+                      onChanged: isReadOnly
+                          ? null
+                          : (nextVal) {
+                              final updatedChecked = Map<int, bool>.from(
+                                checkedByIndex,
+                              );
+                              final updatedTimestamps = Map<int, String?>.from(
+                                timestampByIndex,
+                              );
+                              updatedChecked[i] = nextVal ?? false;
+                              updatedTimestamps[i] = (nextVal ?? false)
+                                  ? DateTime.now().toIso8601String()
+                                  : null;
+
+                              if (cfg.captureTimestampEvidence) {
+                                final evidence = List<Map<String, dynamic>>.generate(
+                                  statements.length,
+                                  (idx) => <String, dynamic>{
+                                    'index': idx,
+                                    'statement': statements[idx],
+                                    'checked': updatedChecked[idx] ?? false,
+                                    'checked_at': updatedTimestamps[idx],
+                                    'tag': cfg.evidenceTag,
+                                  },
+                                );
+                                onChanged(evidence);
+                              } else {
+                                final selectedList = <String>[];
+                                for (var idx = 0; idx < statements.length; idx++) {
+                                  if (updatedChecked[idx] == true) {
+                                    selectedList.add(statements[idx]);
+                                  }
+                                }
+                                onChanged(selectedList);
+                              }
+                            },
+                    );
+                  }).toList(),
+                ),
+              ),
+            if (errorText != null) ...[
+              SizedBox(height: context.h(6)),
+              Text(errorText, style: CustomFonts.interRed12w400),
             ],
           ],
         ),

@@ -8,11 +8,63 @@ class FormsValidationEngine {
     dynamic value, {
     bool forceRequired = false,
   }) {
-    if (field.type.isDisplayOnlyLayout) {
+    if (field.type.isDisplayOnlyLayout ||
+        field.type == FormDynamicFieldType.paymentAuthorizationSummary) {
       return null;
     }
 
     final isRequired = field.isRequired || forceRequired;
+
+    if (field.type == FormDynamicFieldType.policyDisclosureBlock) {
+      final requireAck = field.policyConfig?.requireAcknowledgment ?? false;
+      if (!requireAck || !isRequired) {
+        return null;
+      }
+      final acked =
+          value == true ||
+          value?.toString().toLowerCase() == 'true' ||
+          (value is Map && value['acknowledged'] == true);
+      if (!acked) {
+        return field.validationRules?.customErrorMessage ??
+            '${field.label} must be acknowledged.';
+      }
+      return null;
+    }
+
+    if (field.type == FormDynamicFieldType.attestationCheckboxes) {
+      if (!isRequired) {
+        return null;
+      }
+      final cfg = field.attestationConfig ?? const AttestationCheckboxesConfig();
+      final totalOptions = field.options.length;
+      var checkedCount = 0;
+
+      if (value is List) {
+        if (value.isNotEmpty && value.every((e) => e is Map)) {
+          checkedCount = value
+              .where((e) => (e as Map)['checked'] == true)
+              .length;
+        } else {
+          checkedCount = value
+              .where((e) => e != null && e.toString().trim().isNotEmpty)
+              .length;
+        }
+      } else if (value is Map) {
+        checkedCount = value.values.where((v) => v == true).length;
+      }
+
+      if (cfg.requireAll) {
+        final requiredCount = totalOptions > 0 ? totalOptions : 1;
+        if (checkedCount < requiredCount) {
+          return field.validationRules?.customErrorMessage ??
+              'All statements in ${field.label} must be checked.';
+        }
+      } else if (checkedCount < 1) {
+        return field.validationRules?.customErrorMessage ??
+            'Please check at least one statement in ${field.label}.';
+      }
+      return null;
+    }
 
     if (isRequired) {
       if (value == null) {
