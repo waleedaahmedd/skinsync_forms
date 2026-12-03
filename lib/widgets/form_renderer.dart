@@ -87,15 +87,34 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
     widget.onValuesChanged?.call(Map<String, dynamic>.from(_formValues));
   }
 
+  Map<String, dynamic> _conditionalLookupValues() {
+    final merged = Map<String, dynamic>.from(_formValues);
+    for (final section in widget.formDefinition.sections) {
+      for (final field in section.fields) {
+        final fieldKey = field.effectiveFieldKey;
+        if (_formValues.containsKey(fieldKey) &&
+            field.id.isNotEmpty &&
+            !merged.containsKey(field.id)) {
+          merged[field.id] = _formValues[fieldKey];
+        } else if (_formValues.containsKey(field.id) &&
+            !merged.containsKey(fieldKey)) {
+          merged[fieldKey] = _formValues[field.id];
+        }
+      }
+    }
+    return merged;
+  }
+
   bool validateAndSubmit() {
     final newErrors = <String, String>{};
+    final condValues = _conditionalLookupValues();
     for (final section in widget.formDefinition.sections) {
       if (!FormsPermissionResolver.isSectionVisible(section, widget.audienceRole)) {
         continue;
       }
       if (!FormsConditionalEngine.evaluateVisibility(
         section.visibility,
-        _formValues,
+        condValues,
         formContext: widget.formContext,
       )) {
         continue;
@@ -107,7 +126,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
         }
         if (!FormsConditionalEngine.evaluateVisibility(
           field.visibility,
-          _formValues,
+          condValues,
           formContext: widget.formContext,
         )) {
           continue;
@@ -116,7 +135,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
         final value = _formValues[fieldKey];
         final forceRequired = FormsConditionalEngine.evaluatesToRequired(
           field.visibility,
-          _formValues,
+          condValues,
           formContext: widget.formContext,
         );
         final err = FormsValidationEngine.validateField(
@@ -156,13 +175,14 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
       );
     }
 
+    final condValues = _conditionalLookupValues();
     final visibleSections = widget.formDefinition.sections.where((section) {
       if (!FormsPermissionResolver.isSectionVisible(section, widget.audienceRole)) {
         return false;
       }
       return FormsConditionalEngine.evaluateVisibility(
         section.visibility,
-        _formValues,
+        condValues,
         formContext: widget.formContext,
       );
     }).toList();
@@ -233,7 +253,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
                   }
                   if (!FormsConditionalEngine.evaluateVisibility(
                     field.visibility,
-                    _formValues,
+                    condValues,
                     formContext: widget.formContext,
                   )) {
                     return const SizedBox.shrink();

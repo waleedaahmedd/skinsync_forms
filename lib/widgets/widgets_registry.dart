@@ -684,24 +684,27 @@ class FormWidgetRendererDispatcher {
       padding: EdgeInsets.only(bottom: context.h(16)),
       child: InputDecorator(
         decoration: _inputDecoration(context, field, isReadOnly, errorText),
-        child: RadioGroup<String>(
-          groupValue: value?.toString(),
-          onChanged: isReadOnly
-              ? (_) {}
-              : (val) {
-                  if (val != null) onChanged(val);
-                },
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: options.map((opt) {
-              return RadioListTile<String>(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                activeColor: CustomColors.purple,
-                title: Text(opt, style: CustomFonts.interDarkGrey14w400),
-                value: opt,
-              );
-            }).toList(),
+        child: Material(
+          type: MaterialType.transparency,
+          child: RadioGroup<String>(
+            groupValue: value?.toString(),
+            onChanged: isReadOnly
+                ? (_) {}
+                : (val) {
+                    if (val != null) onChanged(val);
+                  },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: options.map((opt) {
+                return RadioListTile<String>(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  activeColor: CustomColors.purple,
+                  title: Text(opt, style: CustomFonts.interDarkGrey14w400),
+                  value: opt,
+                );
+              }).toList(),
+            ),
           ),
         ),
       ),

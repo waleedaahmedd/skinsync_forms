@@ -1204,6 +1204,11 @@ enum PatientProfileKey {
   ),
 
   // 10. Form & Document Metadata (form.* / document.*)
+  documentEffectiveDate(
+    'document.effective_date',
+    'Document: Effective Date',
+    'Document',
+  ),
   documentSignedDate(
     'document.signed_date',
     'Document: Signed Timestamp',
@@ -1444,6 +1449,8 @@ enum PatientProfileKey {
         return 'After provider confirms treatment and before treatment begins.';
       case PatientProfileKey.paymentAuthorizationMode:
         return 'charge';
+      case PatientProfileKey.documentEffectiveDate:
+        return 'November 29, 2026';
       case PatientProfileKey.documentSignedDate:
         return 'Nov 29, 2026 • 11:15 AM';
       case PatientProfileKey.documentSignatureAudit:

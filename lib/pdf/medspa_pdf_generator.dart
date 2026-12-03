@@ -338,6 +338,65 @@ class MedSpaPdfGenerator {
       );
     }
 
+    if (field.type == FormDynamicFieldType.legalClause) {
+      final parsedLabel = _resolve(field.label, formContext);
+      final parsedBody = _resolve(field.helpText ?? '', formContext);
+      return pw.Container(
+        margin: const pw.EdgeInsets.only(bottom: 10),
+        padding: const pw.EdgeInsets.all(8),
+        decoration: pw.BoxDecoration(
+          color: PdfColors.grey100,
+          border: pw.Border.all(color: PdfColors.grey300, width: 0.5),
+          borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+        ),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              parsedLabel,
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
+            ),
+            if (parsedBody.isNotEmpty) ...[
+              pw.SizedBox(height: 3),
+              pw.Text(parsedBody, style: const pw.TextStyle(fontSize: 9)),
+            ],
+          ],
+        ),
+      );
+    }
+
+    if (field.type == FormDynamicFieldType.alertBlock ||
+        field.type == FormDynamicFieldType.instructionalText) {
+      final parsedLabel = _resolve(field.label, formContext);
+      final parsedBody = _resolve(field.helpText ?? '', formContext);
+      return pw.Container(
+        margin: const pw.EdgeInsets.only(bottom: 8),
+        padding: const pw.EdgeInsets.all(8),
+        decoration: pw.BoxDecoration(
+          color: _brandLightPurple,
+          border: pw.Border.all(color: _brandPurple, width: 0.5),
+          borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+        ),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              parsedLabel,
+              style: pw.TextStyle(
+                fontWeight: pw.FontWeight.bold,
+                fontSize: 9.5,
+                color: _brandPurple,
+              ),
+            ),
+            if (parsedBody.isNotEmpty) ...[
+              pw.SizedBox(height: 2),
+              pw.Text(parsedBody, style: const pw.TextStyle(fontSize: 8.5)),
+            ],
+          ],
+        ),
+      );
+    }
+
     return pw.Padding(
       padding: const pw.EdgeInsets.only(bottom: 8),
       child: pw.Row(
@@ -346,7 +405,7 @@ class MedSpaPdfGenerator {
           pw.Expanded(
             flex: 2,
             child: pw.Text(
-              '${field.label}:',
+              '${_resolve(field.label, formContext)}:',
               style: pw.TextStyle(
                 fontWeight: pw.FontWeight.bold,
                 fontSize: 10,
@@ -363,6 +422,54 @@ class MedSpaPdfGenerator {
         ],
       ),
     );
+  }
+
+  static List<pw.Widget> _buildResponsiveFieldRows(
+    List<FormDynamicFieldModel> fields,
+    FormSubmissionModel submission,
+    FormContextHolder formContext,
+  ) {
+    final rows = <pw.Widget>[];
+    var i = 0;
+    while (i < fields.length) {
+      final current = fields[i];
+      final currentVal =
+          submission.responses[current.effectiveFieldKey] ??
+          submission.responses[current.id] ??
+          (current.profileMapping != null
+              ? formContext.resolveValue(current.profileMapping)
+              : null);
+      if (current.columnSpan == 2 &&
+          i + 1 < fields.length &&
+          fields[i + 1].columnSpan == 2) {
+        final next = fields[i + 1];
+        final nextVal =
+            submission.responses[next.effectiveFieldKey] ??
+            submission.responses[next.id] ??
+            (next.profileMapping != null
+                ? formContext.resolveValue(next.profileMapping)
+                : null);
+        rows.add(
+          pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Expanded(
+                child: _buildFieldPdfWidget(current, currentVal, formContext),
+              ),
+              pw.SizedBox(width: 12),
+              pw.Expanded(
+                child: _buildFieldPdfWidget(next, nextVal, formContext),
+              ),
+            ],
+          ),
+        );
+        i += 2;
+      } else {
+        rows.add(_buildFieldPdfWidget(current, currentVal, formContext));
+        i += 1;
+      }
+    }
+    return rows;
   }
 
   static Future<Uint8List> generateFormPdf({
@@ -447,7 +554,7 @@ class MedSpaPdfGenerator {
           if (formDefinition.description != null &&
               formDefinition.description!.trim().isNotEmpty) ...[
             pw.Paragraph(
-              text: formDefinition.description!,
+              text: _resolve(formDefinition.description!, formContext),
               style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey800),
             ),
             pw.SizedBox(height: 12),
@@ -495,13 +602,11 @@ class MedSpaPdfGenerator {
                     ),
                   ),
                 ),
-                ...section.fields.map((field) {
-                  final fieldKey = field.effectiveFieldKey;
-                  final val =
-                      submission.responses[fieldKey] ??
-                      submission.responses[field.id];
-                  return _buildFieldPdfWidget(field, val, formContext);
-                }),
+                ..._buildResponsiveFieldRows(
+                  section.fields,
+                  submission,
+                  formContext,
+                ),
                 pw.Divider(),
               ],
             );

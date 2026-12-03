@@ -45,8 +45,18 @@ class FormContextHolder {
     } else if (namespace == 'payment') {
       targetMap = paymentData;
     } else if (namespace == 'document' || namespace == 'form') {
+      if (customData.containsKey(remainingParts)) {
+        return customData[remainingParts];
+      }
+      if (customData.containsKey(key)) {
+        return customData[key];
+      }
       if (remainingParts == 'current_date' || remainingParts == 'signed_date') {
         return DateTime.now().toIso8601String().split('T').first;
+      }
+      if (remainingParts == 'signed_package_version' &&
+          appointmentData.containsKey('package_version')) {
+        return appointmentData['package_version'];
       }
     }
 
@@ -105,7 +115,22 @@ class FormContextHolder {
     addAll('payment', paymentData);
     addAll('custom', customData);
     result['document.signed_date'] =
-        DateTime.now().toIso8601String().split('T').first;
+        (customData['document.signed_date'] ??
+                customData['signed_date'] ??
+                DateTime.now().toIso8601String().split('T').first)
+            .toString();
+    final effectiveDate =
+        customData['document.effective_date'] ?? customData['effective_date'];
+    if (effectiveDate != null) {
+      result['document.effective_date'] = effectiveDate.toString();
+    }
+    final pkgVer =
+        customData['document.signed_package_version'] ??
+        customData['signed_package_version'] ??
+        appointmentData['package_version'];
+    if (pkgVer != null) {
+      result['document.signed_package_version'] = pkgVer.toString();
+    }
     return result;
   }
 

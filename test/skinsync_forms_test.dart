@@ -698,5 +698,208 @@ void main() {
       );
       expect(pdfBytes.length, greaterThan(500));
     });
+
+    test('Document metadata tokens resolve via PatientProfileKey & FormContextHolder', () {
+      expect(
+        PatientProfileKey.fromKey('document.effective_date'),
+        equals(PatientProfileKey.documentEffectiveDate),
+      );
+      expect(
+        FormTemplateParser.parse('Effective {{document.effective_date}}'),
+        equals('Effective November 29, 2026'),
+      );
+
+      const ctx = FormContextHolder(
+        appointmentData: {'package_version': 'v4'},
+        customData: {
+          'effective_date': 'November 29, 2026',
+          'signed_date': '2026-11-29T15:30:00Z',
+        },
+      );
+      expect(ctx.resolveValue('document.effective_date'), equals('November 29, 2026'));
+      expect(ctx.resolveValue('document.signed_date'), equals('2026-11-29T15:30:00Z'));
+      expect(ctx.resolveValue('document.signed_package_version'), equals('v4'));
+
+      final flat = ctx.toFlatStringMap();
+      expect(flat['document.effective_date'], equals('November 29, 2026'));
+      expect(flat['document.signed_date'], equals('2026-11-29T15:30:00Z'));
+      expect(flat['document.signed_package_version'], equals('v4'));
+    });
+
+    testWidgets(
+      'SkinSyncFormRenderer supports SS-022 Sign vs Decline dual-key conditional branching & 2-col PDF',
+      (tester) async {
+        Map<String, dynamic>? submittedValues;
+        final formKey = GlobalKey<SkinSyncFormRendererState>();
+
+        const def = FormDefinitionModel(
+          id: 22,
+          name: 'Consent to Clinical Photos and Videos',
+          description: 'Version 1.0 | Effective date {{document.effective_date}}',
+          version: 'v1.0',
+          sections: [
+            FormSectionModel(
+              id: 'sec_terms',
+              title: 'Consent Scope & Terms',
+              fields: [
+                FormDynamicFieldModel(
+                  id: 'field_what_i_authorize',
+                  fieldKey: 'form.photo_video_authorization_scope',
+                  type: FormDynamicFieldType.legalClause,
+                  label: 'What I authorize',
+                  helpText:
+                      'I give the clinic named above permission to take still photos and short video clips.',
+                  isReadOnly: true,
+                ),
+              ],
+            ),
+            FormSectionModel(
+              id: 'sec_decision',
+              title: 'Consent Decision & Signature',
+              fields: [
+                FormDynamicFieldModel(
+                  id: 'field_consent_decision',
+                  fieldKey: 'form.consent_decision',
+                  type: FormDynamicFieldType.radioButton,
+                  label: 'Consent Decision',
+                  isRequired: true,
+                  options: [
+                    'Consent and Sign',
+                    'Decline Clinical Photos and Videos',
+                  ],
+                ),
+                FormDynamicFieldModel(
+                  id: 'field_decline_notice',
+                  fieldKey: 'form.decline_capture_notice',
+                  type: FormDynamicFieldType.alertBlock,
+                  label: 'Capture Disabled',
+                  helpText: 'Clinical capture remains disabled.',
+                  visibility: ConditionalVisibilityRule(
+                    fieldId: 'field_consent_decision',
+                    operator: VisibilityOperator.equals,
+                    value: 'Decline Clinical Photos and Videos',
+                    action: ConditionalActionType.show,
+                  ),
+                ),
+                FormDynamicFieldModel(
+                  id: 'field_attest',
+                  fieldKey: 'form.photo_video_attestation',
+                  type: FormDynamicFieldType.attestationCheckboxes,
+                  label: 'Confirmation',
+                  isRequired: true,
+                  options: ['I consent to clinical photos and short video clips.'],
+                  attestationConfig: AttestationCheckboxesConfig(
+                    neverPrecheck: true,
+                    requireAll: true,
+                    captureTimestampEvidence: true,
+                    evidenceTag: 'clinical_photo_video_consent',
+                  ),
+                  visibility: ConditionalVisibilityRule(
+                    fieldId: 'field_consent_decision',
+                    operator: VisibilityOperator.equals,
+                    value: 'Decline Clinical Photos and Videos',
+                    action: ConditionalActionType.hide,
+                  ),
+                ),
+                FormDynamicFieldModel(
+                  id: 'field_rep_name',
+                  fieldKey: 'form.representative_name',
+                  type: FormDynamicFieldType.shortText,
+                  label: 'Representative name, if applicable',
+                  columnSpan: 2,
+                  visibility: ConditionalVisibilityRule(
+                    fieldId: 'field_consent_decision',
+                    operator: VisibilityOperator.equals,
+                    value: 'Decline Clinical Photos and Videos',
+                    action: ConditionalActionType.hide,
+                  ),
+                ),
+                FormDynamicFieldModel(
+                  id: 'field_rep_authority',
+                  fieldKey: 'form.representative_authority',
+                  type: FormDynamicFieldType.shortText,
+                  label: 'Authority to act for the patient',
+                  columnSpan: 2,
+                  visibility: ConditionalVisibilityRule(
+                    fieldId: 'field_consent_decision',
+                    operator: VisibilityOperator.equals,
+                    value: 'Decline Clinical Photos and Videos',
+                    action: ConditionalActionType.hide,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+
+        tester.view.physicalSize = const Size(430, 1400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          ScreenUtilPlusInit(
+            designSize: const Size(430, 1200),
+            minTextAdapt: true,
+            builder: (context, child) => MaterialApp(
+              theme: AppTheme.lightTheme(context),
+              home: Scaffold(
+                body: SkinSyncFormRenderer(
+                  key: formKey,
+                  formDefinition: def,
+                  formContext: const FormContextHolder(
+                    patientData: {'full_name': 'Alex Morgan'},
+                    clinicData: {'name': 'Example Aesthetic Clinic'},
+                    customData: {'effective_date': 'November 29, 2026'},
+                  ),
+                  onSubmit: (vals) => submittedValues = vals,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Initially: Decline notice is hidden, attestation is visible & required
+        expect(find.text('Capture Disabled'), findsNothing);
+        expect(find.text('I consent to clinical photos and short video clips.'), findsOneWidget);
+        expect(formKey.currentState!.validateAndSubmit(), isFalse);
+
+        // Select Decline -> notice appears, attestation hides, and submit succeeds!
+        final declineOption = find.text('Decline Clinical Photos and Videos');
+        await tester.ensureVisible(declineOption);
+        await tester.tap(declineOption);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Capture Disabled'), findsOneWidget);
+        expect(find.text('I consent to clinical photos and short video clips.'), findsNothing);
+        expect(formKey.currentState!.validateAndSubmit(), isTrue);
+        expect(
+          submittedValues?['form.consent_decision'],
+          equals('Decline Clinical Photos and Videos'),
+        );
+
+        // Verify MedSpaPdfGenerator renders valid PDF bytes with legal_clause & 2-col pairs
+        final pdfBytes = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: def,
+          submission: const FormSubmissionModel(
+            submissionId: 'sub_22',
+            templateId: 22,
+            templateVersion: 'v1.0',
+            status: FormSubmissionStatus.signed,
+            responses: {
+              'form.consent_decision': 'Consent and Sign',
+              'form.representative_name': 'Jordan Morgan',
+              'form.representative_authority': 'Legal Guardian',
+            },
+          ),
+          formContext: const FormContextHolder(
+            patientData: {'full_name': 'Alex Morgan'},
+            clinicData: {'name': 'Example Aesthetic Clinic'},
+            customData: {'effective_date': 'November 29, 2026'},
+          ),
+        );
+        expect(String.fromCharCodes(pdfBytes.take(5)), equals('%PDF-'));
+      },
+    );
   });
 }
