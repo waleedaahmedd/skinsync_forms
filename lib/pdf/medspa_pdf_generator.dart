@@ -310,15 +310,26 @@ class MedSpaPdfGenerator {
           }
         }
       }
+      final parsedHelp = _resolve(field.helpText ?? '', formContext);
       return pw.Padding(
         padding: const pw.EdgeInsets.only(bottom: 10),
         child: pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
             pw.Text(
-              field.label,
+              _resolve(field.label, formContext),
               style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
             ),
+            if (parsedHelp.isNotEmpty) ...[
+              pw.SizedBox(height: 2),
+              pw.Text(
+                parsedHelp,
+                style: const pw.TextStyle(
+                  fontSize: 8.5,
+                  color: PdfColors.grey700,
+                ),
+              ),
+            ],
             pw.SizedBox(height: 4),
             ...statements.asMap().entries.map((entry) {
               final i = entry.key;
@@ -333,6 +344,85 @@ class MedSpaPdfGenerator {
                 ),
               );
             }),
+          ],
+        ),
+      );
+    }
+
+    if (field.type == FormDynamicFieldType.radioButton) {
+      final parsedLabel = _resolve(field.label, formContext);
+      final parsedHelp = _resolve(field.helpText ?? '', formContext);
+      final selectedVal = val?.toString().trim();
+      return pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 10),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              parsedLabel,
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
+            ),
+            if (parsedHelp.isNotEmpty) ...[
+              pw.SizedBox(height: 2),
+              pw.Text(
+                parsedHelp,
+                style: const pw.TextStyle(
+                  fontSize: 8.5,
+                  color: PdfColors.grey700,
+                ),
+              ),
+            ],
+            pw.SizedBox(height: 4),
+            ...field.options.map((opt) {
+              final resolvedOpt = _resolve(opt, formContext);
+              final isSelected =
+                  selectedVal != null &&
+                  selectedVal.isNotEmpty &&
+                  (selectedVal == opt || selectedVal == resolvedOpt);
+              return pw.Padding(
+                padding: const pw.EdgeInsets.only(bottom: 3),
+                child: pw.Text(
+                  '${isSelected ? '(X)' : '( )'} $resolvedOpt',
+                  style: pw.TextStyle(
+                    fontSize: 9,
+                    fontWeight: isSelected
+                        ? pw.FontWeight.bold
+                        : pw.FontWeight.normal,
+                  ),
+                ),
+              );
+            }),
+          ],
+        ),
+      );
+    }
+
+    if (field.type == FormDynamicFieldType.sectionHeading) {
+      final parsedLabel = _resolve(field.label, formContext);
+      final parsedHelp = _resolve(field.helpText ?? '', formContext);
+      return pw.Padding(
+        padding: const pw.EdgeInsets.only(top: 6, bottom: 6),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              parsedLabel,
+              style: pw.TextStyle(
+                fontWeight: pw.FontWeight.bold,
+                fontSize: 11,
+                color: _brandNavy,
+              ),
+            ),
+            if (parsedHelp.isNotEmpty) ...[
+              pw.SizedBox(height: 2),
+              pw.Text(
+                parsedHelp,
+                style: const pw.TextStyle(
+                  fontSize: 8.5,
+                  color: PdfColors.grey700,
+                ),
+              ),
+            ],
           ],
         ),
       );

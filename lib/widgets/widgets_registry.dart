@@ -91,6 +91,7 @@ class FormWidgetRendererDispatcher {
           onChanged,
           effectiveReadOnly,
           errorText,
+          formContext,
         );
       case FormDynamicFieldType.singleCheckbox:
         return _buildCheckbox(
@@ -675,6 +676,7 @@ class FormWidgetRendererDispatcher {
     ValueChanged<dynamic> onChanged,
     bool isReadOnly,
     String? errorText,
+    FormContextHolder? formContext,
   ) {
     final options = field.options.isNotEmpty
         ? field.options
@@ -696,11 +698,15 @@ class FormWidgetRendererDispatcher {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: options.map((opt) {
+                final resolvedOpt = _resolveTemplate(opt, formContext);
                 return RadioListTile<String>(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   activeColor: CustomColors.purple,
-                  title: Text(opt, style: CustomFonts.interDarkGrey14w400),
+                  title: Text(
+                    resolvedOpt,
+                    style: CustomFonts.interDarkGrey14w400,
+                  ),
                   value: opt,
                 );
               }).toList(),
@@ -971,21 +977,23 @@ class FormWidgetRendererDispatcher {
                 style: CustomFonts.interDarkGrey13w400.copyWith(height: 1.45),
               ),
             ],
-            SizedBox(height: context.h(10)),
-            Material(
-              type: MaterialType.transparency,
-              child: CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                activeColor: CustomColors.purple,
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text(
-                  'I have read, understood, and agree to the above legal & risk disclosures.',
-                  style: CustomFonts.interDarkGrey13w600,
+            if (!isReadOnly || field.isRequired) ...[
+              SizedBox(height: context.h(10)),
+              Material(
+                type: MaterialType.transparency,
+                child: CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  activeColor: CustomColors.purple,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(
+                    'I have read, understood, and agree to the above legal & risk disclosures.',
+                    style: CustomFonts.interDarkGrey13w600,
+                  ),
+                  value: isAccepted,
+                  onChanged: isReadOnly ? null : (val) => onChanged(val ?? false),
                 ),
-                value: isAccepted,
-                onChanged: isReadOnly ? null : (val) => onChanged(val ?? false),
               ),
-            ),
+            ],
             if (errorText != null)
               Padding(
                 padding: EdgeInsets.only(left: context.w(8)),

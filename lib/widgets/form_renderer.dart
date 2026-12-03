@@ -276,9 +276,16 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
                           widget.formContext,
                         )
                       : null;
+                  final forceRequired =
+                      FormsConditionalEngine.evaluatesToRequired(
+                        field.visibility,
+                        condValues,
+                        formContext: widget.formContext,
+                      );
                   final parsedField = field.copyWith(
                     label: parsedLabel,
                     helpText: parsedHelp,
+                    isRequired: field.isRequired || forceRequired,
                   );
 
                   return FormWidgetRendererDispatcher.renderField(

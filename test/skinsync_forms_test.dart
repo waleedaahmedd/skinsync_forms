@@ -901,5 +901,230 @@ void main() {
         expect(String.fromCharCodes(pdfBytes.take(5)), equals('%PDF-'));
       },
     );
+
+    test(
+      'Privacy officer tokens & ConditionalActionType.requireOnly evaluate correctly',
+      () {
+        expect(
+          PatientProfileKey.fromKey('clinic.privacy_officer_phone'),
+          equals(PatientProfileKey.clinicPrivacyOfficerPhone),
+        );
+        expect(
+          PatientProfileKey.fromKey('clinic.privacy_officer_email'),
+          equals(PatientProfileKey.clinicPrivacyOfficerEmail),
+        );
+        expect(
+          FormTemplateParser.parse(
+            'Contact {{clinic.privacy_officer_phone}} or {{clinic.privacy_officer_email}}',
+          ),
+          equals('Contact (312) 555-0142 or privacy@beverlyhillsmedspa.com'),
+        );
+
+        const promoEmailRule = ConditionalVisibilityRule(
+          fieldId: 'field_clinic_promo_offers',
+          operator: VisibilityOperator.contains,
+          value: 'Email me clinic offers',
+          combinator: LogicalCombinator.or,
+          action: ConditionalActionType.requireOnly,
+          additionalClauses: [
+            ConditionalRuleClause(
+              sourceKey: 'field_platform_promo_offers',
+              operator: VisibilityOperator.contains,
+              value: 'Email me SkinSync AI offers',
+            ),
+          ],
+        );
+
+        // Always visible even when unchecked, but NOT required when skipping
+        expect(promoEmailRule.evaluate(const <String, dynamic>{}), isTrue);
+        expect(
+          promoEmailRule.evaluatesToRequired(const <String, dynamic>{}),
+          isFalse,
+        );
+
+        // Required once either email opt-in is checked
+        final clinicEmailChecked = <String, dynamic>{
+          'field_clinic_promo_offers': [
+            {
+              'index': 0,
+              'statement': 'Email me clinic offers through SkinSync AI.',
+              'checked': true,
+              'checked_at': '2026-11-29T10:00:00Z',
+            },
+            {
+              'index': 1,
+              'statement':
+                  'Text me recurring automated clinic offers through SkinSync AI.',
+              'checked': false,
+            },
+          ],
+        };
+        expect(promoEmailRule.evaluate(clinicEmailChecked), isTrue);
+        expect(promoEmailRule.evaluatesToRequired(clinicEmailChecked), isTrue);
+
+        // Roundtrip JSON fidelity for require_only
+        final roundtrippedRule = ConditionalVisibilityRule.fromJson(
+          promoEmailRule.toJson(),
+        );
+        expect(roundtrippedRule.action, equals(ConditionalActionType.requireOnly));
+        expect(roundtrippedRule.evaluate(const <String, dynamic>{}), isTrue);
+        expect(roundtrippedRule.evaluatesToRequired(clinicEmailChecked), isTrue);
+      },
+    );
+
+    testWidgets(
+      'SkinSyncFormRenderer resolves tokens in radio options, hides read-only legal_clause checkboxes, and enforces requireOnly',
+      (tester) async {
+        Map<String, dynamic>? submittedValues;
+        final formKey = GlobalKey<SkinSyncFormRendererState>();
+
+        const def = FormDefinitionModel(
+          id: 18,
+          name: 'Notice of Privacy Practices & Communication Preferences',
+          version: 'v1.0',
+          sections: [
+            FormSectionModel(
+              id: 'sec_npp',
+              title: 'Notice of Privacy Practices',
+              fields: [
+                FormDynamicFieldModel(
+                  id: 'field_who_to_contact',
+                  fieldKey: 'form.npp_who_to_contact',
+                  type: FormDynamicFieldType.legalClause,
+                  label: 'Who to contact',
+                  helpText:
+                      'Contact the Clinic Privacy Officer at {{clinic.privacy_officer_phone}} or {{clinic.privacy_officer_email}}.',
+                  isReadOnly: true,
+                ),
+              ],
+            ),
+            FormSectionModel(
+              id: 'sec_receipt',
+              title: 'Privacy Receipt',
+              fields: [
+                FormDynamicFieldModel(
+                  id: 'field_privacy_receipt_choice',
+                  fieldKey: 'form.privacy_receipt_choice',
+                  type: FormDynamicFieldType.radioButton,
+                  label: 'Receipt of the clinic privacy notice',
+                  isRequired: true,
+                  options: [
+                    'I received the clinic Notice of Privacy Practices effective {{document.effective_date}}.',
+                    'I decline to acknowledge receipt. I may continue intake.',
+                  ],
+                ),
+                FormDynamicFieldModel(
+                  id: 'field_promo_offers',
+                  fieldKey: 'form.clinic_promotional_offers',
+                  type: FormDynamicFieldType.attestationCheckboxes,
+                  label: 'Offers from {{clinic.name}}',
+                  helpText:
+                      'I authorize {{clinic.name}} to send promotional offers.',
+                  isRequired: false,
+                  options: [
+                    'Email me clinic offers through SkinSync AI.',
+                  ],
+                  attestationConfig: AttestationCheckboxesConfig(
+                    neverPrecheck: true,
+                    requireAll: false,
+                    captureTimestampEvidence: true,
+                    evidenceTag: 'clinic_promotional_opt_in',
+                  ),
+                ),
+                FormDynamicFieldModel(
+                  id: 'field_promo_email',
+                  fieldKey: 'form.promotional_email',
+                  type: FormDynamicFieldType.email,
+                  label: 'Email address for any promotional emails you select',
+                  isRequired: false,
+                  visibility: ConditionalVisibilityRule(
+                    fieldId: 'field_promo_offers',
+                    operator: VisibilityOperator.contains,
+                    value: 'Email me clinic offers',
+                    action: ConditionalActionType.requireOnly,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+
+        tester.view.physicalSize = const Size(430, 1400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          ScreenUtilPlusInit(
+            designSize: const Size(430, 1200),
+            minTextAdapt: true,
+            builder: (context, child) => MaterialApp(
+              theme: AppTheme.lightTheme(context),
+              home: Scaffold(
+                body: SkinSyncFormRenderer(
+                  key: formKey,
+                  formDefinition: def,
+                  formContext: const FormContextHolder(
+                    clinicData: {
+                      'name': 'Example Aesthetic Clinic',
+                      'privacy_officer_phone': '(312) 555-0142',
+                      'privacy_officer_email': 'privacy@example.org',
+                    },
+                    customData: {'effective_date': 'November 29, 2026'},
+                  ),
+                  onSubmit: (vals) => submittedValues = vals,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Read-only legal clause displays resolved privacy officer contact without extraneous checkbox
+        expect(
+          find.text(
+            'Contact the Clinic Privacy Officer at (312) 555-0142 or privacy@example.org.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'I have read, understood, and agree to the above legal & risk disclosures.',
+          ),
+          findsNothing,
+        );
+
+        // Radio option resolves {{document.effective_date}}
+        expect(
+          find.text(
+            'I received the clinic Notice of Privacy Practices effective November 29, 2026.',
+          ),
+          findsOneWidget,
+        );
+
+        // Promo email is always visible even when promo checkbox is unchecked
+        expect(
+          find.text('Email address for any promotional emails you select'),
+          findsOneWidget,
+        );
+
+        // Select Decline -> form submits cleanly with promo email left blank
+        await tester.tap(
+          find.text('I decline to acknowledge receipt. I may continue intake.'),
+        );
+        await tester.pumpAndSettle();
+        expect(formKey.currentState!.validateAndSubmit(), isTrue);
+        expect(submittedValues, isNotNull);
+
+        // Now opt into promotional email -> promo email becomes required and blocks submit until filled
+        final promoBox = find.byKey(
+          const ValueKey('attestation_field_promo_offers_0'),
+        );
+        await tester.ensureVisible(promoBox);
+        await tester.tap(promoBox);
+        await tester.pumpAndSettle();
+
+        expect(formKey.currentState!.validateAndSubmit(), isFalse);
+      },
+    );
   });
 }

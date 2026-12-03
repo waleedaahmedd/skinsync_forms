@@ -984,6 +984,16 @@ enum PatientProfileKey {
   ),
   clinicEmail('clinic.email', 'Clinic: Email', 'Clinic'),
   clinicPhone('clinic.phone', 'Clinic: Contact Phone', 'Clinic'),
+  clinicPrivacyOfficerPhone(
+    'clinic.privacy_officer_phone',
+    'Clinic: Privacy Officer Phone',
+    'Clinic',
+  ),
+  clinicPrivacyOfficerEmail(
+    'clinic.privacy_officer_email',
+    'Clinic: Privacy Officer Email',
+    'Clinic',
+  ),
   clinicAddress('clinic.address', 'Clinic: Full Address', 'Clinic'),
   clinicPricingTier(
     'clinic.pricing',
@@ -1337,6 +1347,10 @@ enum PatientProfileKey {
         return 'concierge@beverlyhillsmedspa.com';
       case PatientProfileKey.clinicPhone:
         return '+1 (555) 321-7654';
+      case PatientProfileKey.clinicPrivacyOfficerPhone:
+        return '(312) 555-0142';
+      case PatientProfileKey.clinicPrivacyOfficerEmail:
+        return 'privacy@beverlyhillsmedspa.com';
       case PatientProfileKey.clinicAddress:
         return '9454 Wilshire Blvd, Beverly Hills, CA 90212';
       case PatientProfileKey.clinicPricingTier:
@@ -2176,7 +2190,8 @@ enum LogicalCombinator {
 enum ConditionalActionType {
   show('show', 'Show Field / Section'),
   hide('hide', 'Hide Field / Section'),
-  require('require', 'Show & Make Required');
+  require('require', 'Show & Make Required'),
+  requireOnly('require_only', 'Make Required (Always Visible)');
 
   const ConditionalActionType(this.value, this.label);
 
@@ -2455,6 +2470,9 @@ class ConditionalVisibilityRule {
     Map<String, dynamic> answers, [
     Map<String, String>? contextValues,
   ]) {
+    if (action == ConditionalActionType.requireOnly) {
+      return true;
+    }
     final matched = evaluateConditionMatch(answers, contextValues);
     if (action == ConditionalActionType.hide) {
       return !matched;
@@ -2466,7 +2484,8 @@ class ConditionalVisibilityRule {
     Map<String, dynamic> answers, [
     Map<String, String>? contextValues,
   ]) {
-    if (action != ConditionalActionType.require) {
+    if (action != ConditionalActionType.require &&
+        action != ConditionalActionType.requireOnly) {
       return false;
     }
     return evaluateConditionMatch(answers, contextValues);
