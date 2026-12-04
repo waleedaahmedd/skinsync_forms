@@ -120,6 +120,19 @@ class FormContractValidator {
               'Data Table widget "${f.label}" (${f.effectiveFieldKey}) must define at least one column.',
             );
           }
+        } else if (f.type == FormDynamicFieldType.documentAccessCheck) {
+          final accessCfg =
+              f.accessCheckConfig ?? const DocumentAccessCheckConfig();
+          if (accessCfg.actionButtonLabel.trim().isEmpty) {
+            issues.add(
+              'Document Access Check "${f.label}" (${f.effectiveFieldKey}) must define an action button label.',
+            );
+          }
+          if (accessCfg.confirmationLabel.trim().isEmpty) {
+            issues.add(
+              'Document Access Check "${f.label}" (${f.effectiveFieldKey}) must define a readability confirmation label.',
+            );
+          }
         } else if (f.type.isCatalogOrFinancialWidget) {
           final cfg = f.catalogConfig ?? const CatalogWidgetConfig();
           if (cfg.currency.trim().isEmpty) {

@@ -2,6 +2,7 @@ import 'package:skinsync_ui_kit/skinsync_ui_kit.dart';
 import '../bindings/binding_resolver.dart';
 import '../models/form_context.dart';
 import '../models/form_schema.dart';
+import '../pdf/medspa_pdf_generator.dart';
 import 'signature_pad_field.dart';
 
 class FormWidgetRendererDispatcher {
@@ -15,6 +16,8 @@ class FormWidgetRendererDispatcher {
     required bool isReadOnly,
     String? errorText,
     FormContextHolder? formContext,
+    Future<bool> Function(FormDynamicFieldModel field, String? samplePdfUrl)?
+    onOpenSamplePdf,
   }) {
     final effectiveReadOnly = isReadOnly || field.isReadOnly;
 
@@ -238,6 +241,16 @@ class FormWidgetRendererDispatcher {
           effectiveReadOnly,
           errorText,
           formContext,
+        );
+      case FormDynamicFieldType.documentAccessCheck:
+        return _DocumentAccessCheckField(
+          field: field,
+          value: value,
+          onChanged: onChanged,
+          isReadOnly: effectiveReadOnly,
+          errorText: errorText,
+          formContext: formContext,
+          onOpenSamplePdf: onOpenSamplePdf,
         );
       case FormDynamicFieldType.dynamicDataTable:
       case FormDynamicFieldType.repeatableList:
@@ -2216,6 +2229,353 @@ class FormWidgetRendererDispatcher {
             if (errorText != null) ...[
               SizedBox(height: context.h(6)),
               Text(errorText, style: CustomFonts.interRed12w400),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DocumentAccessCheckField extends StatefulWidget {
+  const _DocumentAccessCheckField({
+    required this.field,
+    required this.value,
+    required this.onChanged,
+    required this.isReadOnly,
+    required this.errorText,
+    required this.formContext,
+    required this.onOpenSamplePdf,
+  });
+
+  final FormDynamicFieldModel field;
+  final dynamic value;
+  final ValueChanged<dynamic> onChanged;
+  final bool isReadOnly;
+  final String? errorText;
+  final FormContextHolder? formContext;
+  final Future<bool> Function(FormDynamicFieldModel field, String? samplePdfUrl)?
+  onOpenSamplePdf;
+
+  @override
+  State<_DocumentAccessCheckField> createState() =>
+      _DocumentAccessCheckFieldState();
+}
+
+class _DocumentAccessCheckFieldState extends State<_DocumentAccessCheckField> {
+  bool _isOpening = false;
+  bool _showFailureFallback = false;
+
+  DocumentAccessCheckConfig get _cfg =>
+      widget.field.accessCheckConfig ?? const DocumentAccessCheckConfig();
+
+  Map<String, dynamic> get _currentMap =>
+      widget.value is Map ? Map<String, dynamic>.from(widget.value as Map) : <String, dynamic>{};
+
+  bool get _isOpened => _currentMap['opened'] == true;
+
+  bool get _isConfirmed =>
+      widget.value == true ||
+      widget.value?.toString().toLowerCase() == 'true' ||
+      _currentMap['confirmed'] == true;
+
+  String? get _resolvedSampleUrl {
+    final key = _cfg.samplePdfUrlKey.trim();
+    if (key.isEmpty || widget.formContext == null) return null;
+    final resolved = widget.formContext!.resolveValue(key)?.toString().trim();
+    if (resolved == null || resolved.isEmpty) return null;
+    return resolved;
+  }
+
+  Future<void> _handleOpenSamplePdf() async {
+    if (_isOpening || widget.isReadOnly) return;
+    setState(() => _isOpening = true);
+    final url = _resolvedSampleUrl;
+    var openedOk = false;
+
+    try {
+      if (widget.onOpenSamplePdf != null) {
+        openedOk = await widget.onOpenSamplePdf!(widget.field, url);
+      } else {
+        final sampleTitle = FormWidgetRendererDispatcher._resolveTemplate(
+          _cfg.sampleDocumentTitle,
+          widget.formContext,
+        );
+        final sampleBody = FormWidgetRendererDispatcher._resolveTemplate(
+          _cfg.sampleDocumentBody,
+          widget.formContext,
+        );
+        final bytes = await MedSpaPdfGenerator.generateSampleAccessPdf(
+          formContext: widget.formContext ?? const FormContextHolder(),
+          title: sampleTitle,
+          body: sampleBody,
+        );
+        if (!mounted) return;
+        final dialogResult = await showDialog<bool>(
+          context: context,
+          builder: (dialogCtx) => AlertDialog(
+            title: Row(
+              children: <Widget>[
+                const Icon(
+                  Icons.picture_as_pdf_rounded,
+                  color: CustomColors.purple,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    sampleTitle,
+                    style: CustomFonts.interDarkGrey16w600,
+                  ),
+                ),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: CustomColors.lightPurple,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      'Verified PDF document (${bytes.length} bytes)',
+                      style: CustomFonts.interPurple12w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(sampleBody, style: CustomFonts.interDarkGrey13w400),
+                  if (url != null && url.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 10),
+                    Text(
+                      'Source: $url',
+                      style: CustomFonts.interGrey12w400,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(dialogCtx).pop(false),
+                child: const Text('Could not read'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: CustomColors.navy,
+                  foregroundColor: CustomColors.white,
+                ),
+                onPressed: () => Navigator.of(dialogCtx).pop(true),
+                child: const Text('Close sample PDF'),
+              ),
+            ],
+          ),
+        );
+        openedOk = dialogResult ?? true;
+      }
+    } catch (_) {
+      openedOk = false;
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _isOpening = false;
+      _showFailureFallback = !openedOk;
+    });
+
+    final next = Map<String, dynamic>.from(_currentMap);
+    next['opened'] = openedOk;
+    if (openedOk) {
+      next['opened_at'] = _cfg.captureTimestampEvidence
+          ? DateTime.now().toUtc().toIso8601String()
+          : null;
+      next['failed'] = false;
+    } else {
+      next['confirmed'] = false;
+      next['confirmed_at'] = null;
+      next['failed'] = true;
+    }
+    if (url != null) {
+      next['sample_pdf_url'] = url;
+    }
+    widget.onChanged(next);
+  }
+
+  void _handleToggleConfirmed(bool? checked) {
+    if (widget.isReadOnly) return;
+    if (_cfg.requireOpenBeforeConfirm && !_isOpened) return;
+    final nextChecked = checked ?? false;
+    final next = Map<String, dynamic>.from(_currentMap);
+    next['opened'] = _isOpened;
+    next['confirmed'] = nextChecked;
+    next['confirmed_at'] = (nextChecked && _cfg.captureTimestampEvidence)
+        ? DateTime.now().toUtc().toIso8601String()
+        : null;
+    if (_resolvedSampleUrl != null) {
+      next['sample_pdf_url'] = _resolvedSampleUrl;
+    }
+    widget.onChanged(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cfg = _cfg;
+    final resolvedActionLabel = FormWidgetRendererDispatcher._resolveTemplate(
+      cfg.actionButtonLabel,
+      widget.formContext,
+    );
+    final resolvedConfirmLabel = FormWidgetRendererDispatcher._resolveTemplate(
+      cfg.confirmationLabel,
+      widget.formContext,
+    );
+    final resolvedFailureText = FormWidgetRendererDispatcher._resolveTemplate(
+      cfg.failureHelpText,
+      widget.formContext,
+    );
+    final canConfirm =
+        !widget.isReadOnly && (!cfg.requireOpenBeforeConfirm || _isOpened);
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: context.h(16)),
+      child: BorderedContainerWidget(
+        padding: EdgeInsets.all(context.w(12)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Icon(
+                  Icons.picture_as_pdf_outlined,
+                  size: context.sp(18),
+                  color: CustomColors.purple,
+                ),
+                SizedBox(width: context.w(8)),
+                Expanded(
+                  child: Text(
+                    widget.field.label + (widget.field.isRequired ? ' *' : ''),
+                    style: CustomFonts.interDarkGrey14w600,
+                  ),
+                ),
+                if (_isOpened)
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: context.w(8),
+                      vertical: context.h(3),
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(
+                        CustomColors.radiusPill,
+                      ),
+                    ),
+                    child: Text(
+                      'Sample Opened',
+                      style: CustomFonts.interDarkGrey12w600.copyWith(
+                        color: const Color(0xFF047857),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            if (widget.field.helpText != null &&
+                widget.field.helpText!.trim().isNotEmpty) ...<Widget>[
+              SizedBox(height: context.h(6)),
+              Text(widget.field.helpText!, style: CustomFonts.interGrey12w400),
+            ],
+            if (!widget.isReadOnly) ...<Widget>[
+              SizedBox(height: context.h(10)),
+              CustomButton(
+                key: ValueKey('open_sample_pdf_${widget.field.id}'),
+                text: _isOpening ? 'Opening sample PDF...' : resolvedActionLabel,
+                height: context.h(42),
+                borderRadius: context.r(10),
+                isBorder: true,
+                borderColor: CustomColors.purple.withValues(alpha: 0.45),
+                textColor: CustomColors.purple,
+                icon: Icons.open_in_new_rounded,
+                showShadow: false,
+                onPressed: _isOpening ? () {} : _handleOpenSamplePdf,
+              ),
+            ],
+            SizedBox(height: context.h(8)),
+            Material(
+              type: MaterialType.transparency,
+              child: CheckboxListTile(
+                key: ValueKey('confirm_sample_pdf_${widget.field.id}'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                activeColor: CustomColors.purple,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(
+                  resolvedConfirmLabel + (widget.field.isRequired ? ' *' : ''),
+                  style: CustomFonts.interDarkGrey13w500.copyWith(
+                    color: canConfirm || widget.isReadOnly
+                        ? null
+                        : CustomColors.grey,
+                  ),
+                ),
+                subtitle: (!widget.isReadOnly &&
+                        cfg.requireOpenBeforeConfirm &&
+                        !_isOpened)
+                    ? Text(
+                        'Open the sample PDF above first to confirm readability.',
+                        style: CustomFonts.interGrey12w400,
+                      )
+                    : (_isConfirmed &&
+                            _currentMap['confirmed_at'] != null &&
+                            _currentMap['confirmed_at'].toString().isNotEmpty)
+                        ? Text(
+                            'Confirmed at ${_currentMap['confirmed_at']}',
+                            style: CustomFonts.interGrey12w400,
+                          )
+                        : null,
+                value: _isConfirmed,
+                onChanged: canConfirm ? _handleToggleConfirmed : null,
+              ),
+            ),
+            if (!widget.isReadOnly)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  key: ValueKey('trouble_sample_pdf_${widget.field.id}'),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () => setState(
+                    () => _showFailureFallback = !_showFailureFallback,
+                  ),
+                  child: Text(
+                    cfg.troubleActionLabel,
+                    style: CustomFonts.interPurple12w600,
+                  ),
+                ),
+              ),
+            if (_showFailureFallback || _currentMap['failed'] == true) ...<Widget>[
+              SizedBox(height: context.h(6)),
+              Container(
+                width: double.infinity,
+                padding: EdgeInsets.all(context.w(10)),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(context.r(8)),
+                  border: Border.all(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.6),
+                  ),
+                ),
+                child: Text(
+                  resolvedFailureText,
+                  style: CustomFonts.interDarkGrey12w400.copyWith(height: 1.4),
+                ),
+              ),
+            ],
+            if (widget.errorText != null) ...<Widget>[
+              SizedBox(height: context.h(6)),
+              Text(widget.errorText!, style: CustomFonts.interRed12w400),
             ],
           ],
         ),

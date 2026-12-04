@@ -97,6 +97,7 @@ class FormWidgetBlueprint {
     this.paymentAuthConfig,
     this.policyConfig,
     this.attestationConfig,
+    this.accessCheckConfig,
     this.tableConfig,
     this.sectionAction,
   });
@@ -126,6 +127,7 @@ class FormWidgetBlueprint {
   final PaymentAuthorizationConfig? paymentAuthConfig;
   final PolicyDisclosureConfig? policyConfig;
   final AttestationCheckboxesConfig? attestationConfig;
+  final DocumentAccessCheckConfig? accessCheckConfig;
   final DataTableConfig? tableConfig;
   final SectionWidgetAction? sectionAction;
 
@@ -184,6 +186,7 @@ class FormWidgetBlueprint {
       paymentAuthConfig: paymentAuthConfig,
       policyConfig: policyConfig,
       attestationConfig: attestationConfig,
+      accessCheckConfig: accessCheckConfig,
       tableConfig: tableConfig,
       rolePermissions: rolePermissions,
       signerRole: signerRole,
@@ -245,6 +248,20 @@ class FormWidgetLibraryCatalog {
           group: 'Patient',
           namespace: FormBindingNamespace.patient,
           sampleValue: '1990-01-15',
+        ),
+        FormTemplateBindingKey(
+          key: 'patient.email',
+          label: 'Patient Email Address',
+          group: 'Patient',
+          namespace: FormBindingNamespace.patient,
+          sampleValue: 'sarah.johnson@example.com',
+        ),
+        FormTemplateBindingKey(
+          key: 'patient.address',
+          label: 'Patient Mailing Address',
+          group: 'Patient',
+          namespace: FormBindingNamespace.patient,
+          sampleValue: '200 Sample Lane, Apt 4, Chicago, IL 60602',
         ),
 
         // Clinic Data
@@ -341,6 +358,65 @@ class FormWidgetLibraryCatalog {
           namespace: FormBindingNamespace.clinic,
           sampleValue:
               'A 2% processing fee applies to eligible credit card payments. When a fee applies, we will show the fee and the total before you approve payment.',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.notice_hours',
+          label: 'Clinic Free Change Notice Window (Hours)',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue: '24',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.late_minutes',
+          label: 'Clinic Late Arrival Grace Period (Minutes)',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue: '15',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.change_contact',
+          label: 'Clinic Change & Late Arrival Contact Instructions',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue:
+              'Call or email the clinic using the contact details above. Please call if you will be late.',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.late_cancellation_fee_display',
+          label: 'Clinic Late Cancellation Fee Display',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue: '\$100 fee may apply',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.no_show_fee_display',
+          label: 'Clinic Missed Appointment Fee Display',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue: '\$100 fee may apply',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.late_arrival_reschedule_fee_display',
+          label: 'Clinic Late Arrival Reschedule Fee Display',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue: '\$100 fee may apply',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.appointment_policy_exception_text',
+          label: 'Clinic Appointment Fee Exception & Review Text',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue:
+              'If you arrive late and we can still see you, there is no late-arrival fee. If we initiate a schedule change, there is no fee. Call or email us to request a review, including after an illness or emergency.',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.esign_sample_pdf_url',
+          label: 'Clinic E-SIGN Sample PDF URL',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue:
+              'https://cdn.skinsyncai.com/samples/esign-sample-document.pdf',
         ),
 
         // Provider Data
@@ -648,6 +724,7 @@ class FormWidgetLibraryCatalog {
         'phone_number': '+1 (555) 234-5678',
         'date_of_birth': '1990-01-15',
         'email': 'sarah.johnson@example.com',
+        'address': '200 Sample Lane, Apt 4, Chicago, IL 60602',
       },
       clinicData: <String, dynamic>{
         'name': 'SkinSync Aesthetic Clinic — Beverly Hills',
@@ -666,6 +743,36 @@ class FormWidgetLibraryCatalog {
         'processing_fee_enabled': 'true',
         'processing_fee_disclosure':
             'A 2% processing fee applies to eligible credit card payments. When a fee applies, we will show the fee and the total before you approve payment.',
+        'notice_hours': '24',
+        'late_minutes': '15',
+        'change_contact':
+            'Call or email the clinic using the contact details above. Please call if you will be late.',
+        'late_cancellation_fee_display': '\$100 fee may apply',
+        'no_show_fee_display': '\$100 fee may apply',
+        'late_arrival_reschedule_fee_display': '\$100 fee may apply',
+        'appointment_policy_exception_text':
+            'If you arrive late and we can still see you, there is no late-arrival fee. If we initiate a schedule change, there is no fee. Call or email us to request a review, including after an illness or emergency.',
+        'esign_sample_pdf_url':
+            'https://cdn.skinsyncai.com/samples/esign-sample-document.pdf',
+        'appointment_policy_fee_rows': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'rule': 'Cancel or reschedule at least 24 hours before the visit',
+            'fee': 'No fee',
+          },
+          <String, dynamic>{
+            'rule': 'Cancel or reschedule less than 24 hours before the visit',
+            'fee': '\$100 fee may apply',
+          },
+          <String, dynamic>{
+            'rule': 'Miss the visit without contacting the clinic',
+            'fee': '\$100 fee may apply',
+          },
+          <String, dynamic>{
+            'rule':
+                'Arrive more than 15 minutes late and the visit must be rescheduled',
+            'fee': '\$100 fee may apply',
+          },
+        ],
       },
       providerData: <String, dynamic>{
         'name': 'Dr. Elena Rostova, MD',
@@ -1084,6 +1191,19 @@ class FormWidgetLibraryCatalog {
       isReadOnly: true,
       defaultHelpText: 'I agree to the terms described above for {{clinic.name}}.',
       badge: '{{Token}}',
+    ),
+    FormWidgetBlueprint(
+      id: 'consent_esign_sample_pdf_check',
+      category: FormWidgetLibraryCategory.consentLegal,
+      title: 'E-SIGN Sample PDF Access Check',
+      subtitle:
+          'Open sample PDF & confirm readability before signing (15 U.S.C. 7001(c))',
+      icon: Icons.picture_as_pdf_outlined,
+      fieldType: FormDynamicFieldType.documentAccessCheck,
+      defaultFieldKey: 'form.sample_pdf_access_check',
+      isRequired: true,
+      accessCheckConfig: DocumentAccessCheckConfig(),
+      badge: 'E-SIGN',
     ),
     FormWidgetBlueprint(
       id: 'consent_policy_disclosure',

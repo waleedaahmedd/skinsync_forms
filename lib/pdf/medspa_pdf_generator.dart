@@ -353,6 +353,57 @@ class MedSpaPdfGenerator {
       );
     }
 
+    if (field.type == FormDynamicFieldType.documentAccessCheck) {
+      final cfg = field.accessCheckConfig ?? const DocumentAccessCheckConfig();
+      final opened = val is Map && val['opened'] == true;
+      final confirmed =
+          val == true ||
+          val?.toString().toLowerCase() == 'true' ||
+          (val is Map && val['confirmed'] == true);
+      final openedAt = val is Map ? val['opened_at']?.toString() : null;
+      final confirmedAt = val is Map ? val['confirmed_at']?.toString() : null;
+      final evidenceParts = <String>[
+        if (opened)
+          'Sample PDF Opened${openedAt != null && openedAt.isNotEmpty ? ': $openedAt' : ''}'
+        else
+          'Sample PDF Not Opened',
+        if (confirmed && confirmedAt != null && confirmedAt.isNotEmpty)
+          'Confirmed: $confirmedAt',
+      ];
+      return pw.Container(
+        margin: const pw.EdgeInsets.only(bottom: 10),
+        padding: const pw.EdgeInsets.all(8),
+        decoration: pw.BoxDecoration(
+          border: pw.Border.all(color: PdfColors.grey400, width: 0.6),
+          borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+        ),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              _resolve(field.label, formContext),
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
+            ),
+            pw.SizedBox(height: 4),
+            pw.Text(
+              '${confirmed ? '[X]' : '[ ]'} ${_resolve(cfg.confirmationLabel, formContext)}',
+              style: const pw.TextStyle(fontSize: 9),
+            ),
+            if (evidenceParts.isNotEmpty) ...[
+              pw.SizedBox(height: 3),
+              pw.Text(
+                'E-SIGN Access Evidence: ${evidenceParts.join(' | ')}',
+                style: const pw.TextStyle(
+                  fontSize: 8,
+                  color: PdfColors.grey700,
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
     if (field.type == FormDynamicFieldType.radioButton) {
       final parsedLabel = _resolve(field.label, formContext);
       final parsedHelp = _resolve(field.helpText ?? '', formContext);
@@ -1296,6 +1347,75 @@ class MedSpaPdfGenerator {
       ),
     );
 
+    return pdf.save();
+  }
+
+  /// Generates a real in-memory sample PDF using the exact same PDF engine
+  /// as clinic records so patients can verify readability for Federal E-SIGN
+  /// "Demonstrate Access" (15 U.S.C. 7001(c)) before signing.
+  static Future<Uint8List> generateSampleAccessPdf({
+    required FormContextHolder formContext,
+    String title = 'Sample Electronic Document (PDF)',
+    String body =
+        'If you can read this sample PDF on your device, your device and PDF viewer meet the requirements to receive electronic clinic records and notices through SkinSync AI.',
+  }) async {
+    final headerData = FormDocumentHeaderData.resolve(formContext);
+    final pdf = pw.Document(
+      title: title,
+      creator: 'SkinSync AI MedSpa Forms Engine',
+    );
+    pdf.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(36),
+        build: (context) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              headerData.organizationName,
+              style: pw.TextStyle(
+                fontSize: 15,
+                fontWeight: pw.FontWeight.bold,
+                color: _brandNavy,
+              ),
+            ),
+            if (headerData.phone != null || headerData.email != null) ...[
+              pw.SizedBox(height: 3),
+              pw.Text(
+                <String?>[headerData.phone, headerData.email]
+                    .whereType<String>()
+                    .join(' | '),
+                style: const pw.TextStyle(
+                  fontSize: 9.5,
+                  color: PdfColors.grey700,
+                ),
+              ),
+            ],
+            pw.SizedBox(height: 16),
+            pw.Divider(color: PdfColors.grey400),
+            pw.SizedBox(height: 12),
+            pw.Text(
+              _resolve(title, formContext),
+              style: pw.TextStyle(
+                fontSize: 16,
+                fontWeight: pw.FontWeight.bold,
+                color: _brandPurple,
+              ),
+            ),
+            pw.SizedBox(height: 10),
+            pw.Paragraph(
+              text: _resolve(body, formContext),
+              style: const pw.TextStyle(fontSize: 11),
+            ),
+            pw.SizedBox(height: 12),
+            pw.Text(
+              'You may close this sample document and return to the consent screen to confirm that you opened and could read it.',
+              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
+            ),
+          ],
+        ),
+      ),
+    );
     return pdf.save();
   }
 }

@@ -23,7 +23,8 @@ class SkinSyncFormRenderer extends StatefulWidget {
     this.onValuesChanged,
     this.onSubmit,
     this.onSubmissionResult,
-    this.submitLabel = 'Submit Form',
+    this.onOpenSamplePdf,
+    this.submitLabel,
     super.key,
   });
 
@@ -45,7 +46,15 @@ class SkinSyncFormRenderer extends StatefulWidget {
   /// Rich callback emitting a full [FormSubmissionResult] containing answers,
   /// extracted signatures/initials, resolved context snapshot, and PDF helper.
   final ValueChanged<FormSubmissionResult>? onSubmissionResult;
-  final String submitLabel;
+
+  /// Optional callback invoked when a patient taps "Open sample PDF" on an
+  /// E-SIGN [FormDynamicFieldType.documentAccessCheck] field. Return `true`
+  /// when the sample PDF opened cleanly, or `false` to reveal clinic contact
+  /// fallback guidance. When omitted, the SDK generates and previews an
+  /// in-memory sample PDF using [MedSpaPdfGenerator.generateSampleAccessPdf].
+  final Future<bool> Function(FormDynamicFieldModel field, String? samplePdfUrl)?
+  onOpenSamplePdf;
+  final String? submitLabel;
 
   @override
   State<SkinSyncFormRenderer> createState() => SkinSyncFormRendererState();
@@ -67,9 +76,14 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
     for (final section in widget.formDefinition.sections) {
       for (final field in section.fields) {
         final fieldKey = field.effectiveFieldKey;
-        // Enforce never-precheck guard for editable attestation checkboxes
+        // Enforce never-precheck guard for editable attestation / E-SIGN access fields
         if (field.type == FormDynamicFieldType.attestationCheckboxes &&
             (field.attestationConfig?.neverPrecheck ?? true) &&
+            !widget.isReadOnly) {
+          continue;
+        }
+        if (field.type == FormDynamicFieldType.documentAccessCheck &&
+            (field.accessCheckConfig?.neverPrecheck ?? true) &&
             !widget.isReadOnly) {
           continue;
         }
@@ -373,6 +387,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
                     isReadOnly: !isEditable,
                     errorText: _errors[fieldKey],
                     formContext: widget.formContext,
+                    onOpenSamplePdf: widget.onOpenSamplePdf,
                   );
                 }),
               ],
@@ -383,7 +398,12 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
             (widget.onSubmit != null || widget.onSubmissionResult != null)) ...[
           SizedBox(height: context.h(8)),
           CustomButton(
-            text: widget.submitLabel,
+            text: (widget.submitLabel?.trim().isNotEmpty ?? false)
+                ? widget.submitLabel!.trim()
+                : ((widget.formDefinition.submitLabel?.trim().isNotEmpty ??
+                        false)
+                    ? widget.formDefinition.submitLabel!.trim()
+                    : 'Submit Form'),
             backgroundColor: CustomColors.navy,
             icon: Icons.check_circle_outline_rounded,
             onPressed: validateAndSubmit,

@@ -68,6 +68,27 @@ class FormsValidationEngine {
       return null;
     }
 
+    if (field.type == FormDynamicFieldType.documentAccessCheck) {
+      if (!isRequired) {
+        return null;
+      }
+      final cfg = field.accessCheckConfig ?? const DocumentAccessCheckConfig();
+      final opened = value is Map && value['opened'] == true;
+      final confirmed =
+          value == true ||
+          value?.toString().toLowerCase() == 'true' ||
+          (value is Map && value['confirmed'] == true);
+      if (cfg.requireOpenBeforeConfirm && !opened) {
+        return field.validationRules?.customErrorMessage ??
+            'Please open the sample PDF first and confirm that you can read it.';
+      }
+      if (!confirmed) {
+        return field.validationRules?.customErrorMessage ??
+            'Please confirm that you opened and could read the sample PDF.';
+      }
+      return null;
+    }
+
     if (isRequired) {
       if (value == null) {
         return field.validationRules?.customErrorMessage ??

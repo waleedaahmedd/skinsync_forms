@@ -159,6 +159,19 @@ class SkinSyncFormInspector extends StatelessWidget {
       ),
       const SizedBox(height: 10),
       _labeledField(
+        label: 'Primary Submit Button Label',
+        child: TextFormField(
+          key: ValueKey<String>('form_submit_label_${form.id}'),
+          initialValue: form.submitLabel ?? '',
+          style: SkinSyncFormUi.textStyle(size: 12.5),
+          decoration: SkinSyncFormUi.inputDecoration(
+            hintText: 'e.g. Sign and continue (optional)',
+          ),
+          onChanged: (v) => onUpdateForm(form.copyWith(submitLabel: v)),
+        ),
+      ),
+      const SizedBox(height: 10),
+      _labeledField(
         label: 'Form Main Type',
         child: DropdownButtonFormField<FormMainType>(
           initialValue: form.mainType,
@@ -276,6 +289,7 @@ class SkinSyncFormInspector extends StatelessWidget {
       if (!field.isReadOnly &&
           field.type != FormDynamicFieldType.radioButton &&
           field.type != FormDynamicFieldType.attestationCheckboxes &&
+          field.type != FormDynamicFieldType.documentAccessCheck &&
           field.type != FormDynamicFieldType.signature) ...<Widget>[
         const SizedBox(height: 10),
         _labeledField(
@@ -353,6 +367,10 @@ class SkinSyncFormInspector extends StatelessWidget {
       if (field.type == FormDynamicFieldType.dynamicDataTable) ...<Widget>[
         const Divider(height: 24, color: CustomColors.divider),
         _buildDataTableEditor(field),
+      ],
+      if (field.type == FormDynamicFieldType.documentAccessCheck) ...<Widget>[
+        const Divider(height: 24, color: CustomColors.divider),
+        _buildDocumentAccessCheckEditor(field),
       ],
       if (field.type == FormDynamicFieldType.signature) ...<Widget>[
         const Divider(height: 24, color: CustomColors.divider),
@@ -617,6 +635,100 @@ class SkinSyncFormInspector extends StatelessWidget {
               field.copyWith(
                 policyConfig: cfg.copyWith(policyVersionSourceKey: v.trim()),
               ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDocumentAccessCheckEditor(FormDynamicFieldModel field) {
+    final cfg = field.accessCheckConfig ?? const DocumentAccessCheckConfig();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _sectionHeading(
+          'E-SIGN Sample PDF Access',
+          Icons.picture_as_pdf_outlined,
+        ),
+        const SizedBox(height: 8),
+        _labeledField(
+          label: 'Action Button Label',
+          child: TextFormField(
+            initialValue: cfg.actionButtonLabel,
+            style: SkinSyncFormUi.textStyle(size: 12.5),
+            decoration: SkinSyncFormUi.inputDecoration(
+              hintText: 'Open sample PDF',
+            ),
+            onChanged: (v) => onUpdateField(
+              field.copyWith(
+                accessCheckConfig: cfg.copyWith(actionButtonLabel: v),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        _labeledField(
+          label: 'Sample PDF URL Binding Key',
+          child: TextFormField(
+            initialValue: cfg.samplePdfUrlKey,
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            decoration: SkinSyncFormUi.inputDecoration(
+              hintText: 'clinic.esign_sample_pdf_url',
+            ),
+            onChanged: (v) => onUpdateField(
+              field.copyWith(
+                accessCheckConfig: cfg.copyWith(samplePdfUrlKey: v.trim()),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        _labeledField(
+          label: 'Readability Confirmation Checkbox Label',
+          child: TextFormField(
+            initialValue: cfg.confirmationLabel,
+            maxLines: 2,
+            style: SkinSyncFormUi.textStyle(size: 12.5),
+            decoration: SkinSyncFormUi.inputDecoration(
+              hintText: 'I opened and could read the sample PDF.',
+            ),
+            onChanged: (v) => onUpdateField(
+              field.copyWith(
+                accessCheckConfig: cfg.copyWith(confirmationLabel: v),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        _labeledField(
+          label: 'Failure / Contact Fallback Text',
+          child: TextFormField(
+            initialValue: cfg.failureHelpText,
+            maxLines: 3,
+            style: SkinSyncFormUi.textStyle(size: 12.5),
+            decoration: SkinSyncFormUi.inputDecoration(
+              hintText: 'Call {{clinic.phone}} or email {{clinic.email}}...',
+            ),
+            onChanged: (v) => onUpdateField(
+              field.copyWith(
+                accessCheckConfig: cfg.copyWith(failureHelpText: v),
+              ),
+            ),
+          ),
+        ),
+        SwitchListTile.adaptive(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          activeThumbColor: CustomColors.purple,
+          title: Text(
+            'Require Open Before Confirming',
+            style: SkinSyncFormUi.textStyle(size: 12, weight: FontWeight.w600),
+          ),
+          value: cfg.requireOpenBeforeConfirm,
+          onChanged: (v) => onUpdateField(
+            field.copyWith(
+              accessCheckConfig: cfg.copyWith(requireOpenBeforeConfirm: v),
             ),
           ),
         ),

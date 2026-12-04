@@ -797,6 +797,10 @@ enum FormDynamicFieldType {
   attestationCheckboxes(
     'attestation_checkboxes',
     'Attestation & Consent Checkboxes',
+  ),
+  documentAccessCheck(
+    'document_access_check',
+    'E-SIGN Sample PDF Access Check',
   );
 
   const FormDynamicFieldType(this.value, this.label);
@@ -832,6 +836,9 @@ enum FormDynamicFieldType {
       case 'attestation':
       case 'financial_acknowledgment':
         return FormDynamicFieldType.attestationCheckboxes;
+      case 'sample_pdf_access':
+      case 'esign_access_check':
+        return FormDynamicFieldType.documentAccessCheck;
       case 'dynamic_table':
         return FormDynamicFieldType.dynamicDataTable;
     }
@@ -1038,6 +1045,46 @@ enum PatientProfileKey {
   clinicProcessingFeeDisclosure(
     'clinic.processing_fee_disclosure',
     'Clinic: Optional Processing Fee Disclosure',
+    'Clinic',
+  ),
+  clinicNoticeHours(
+    'clinic.notice_hours',
+    'Clinic: Free Change Notice Window (Hours)',
+    'Clinic',
+  ),
+  clinicLateMinutes(
+    'clinic.late_minutes',
+    'Clinic: Late Arrival Grace Period (Minutes)',
+    'Clinic',
+  ),
+  clinicChangeContact(
+    'clinic.change_contact',
+    'Clinic: Appointment Change Contact Instructions',
+    'Clinic',
+  ),
+  clinicLateCancellationFeeDisplay(
+    'clinic.late_cancellation_fee_display',
+    'Clinic: Late Cancellation Fee Label',
+    'Clinic',
+  ),
+  clinicNoShowFeeDisplay(
+    'clinic.no_show_fee_display',
+    'Clinic: Missed Appointment Fee Label',
+    'Clinic',
+  ),
+  clinicLateArrivalRescheduleFeeDisplay(
+    'clinic.late_arrival_reschedule_fee_display',
+    'Clinic: Late Arrival Reschedule Fee Label',
+    'Clinic',
+  ),
+  clinicAppointmentPolicyExceptionText(
+    'clinic.appointment_policy_exception_text',
+    'Clinic: Appointment Fee Exception & Review Text',
+    'Clinic',
+  ),
+  clinicEsignSamplePdfUrl(
+    'clinic.esign_sample_pdf_url',
+    'Clinic: E-SIGN Sample PDF URL',
     'Clinic',
   ),
 
@@ -1507,6 +1554,22 @@ enum PatientProfileKey {
         return 'true';
       case PatientProfileKey.clinicProcessingFeeDisclosure:
         return 'A 2% processing fee applies to eligible credit card payments. When a fee applies, we will show the fee and the total before you approve payment.';
+      case PatientProfileKey.clinicNoticeHours:
+        return '24';
+      case PatientProfileKey.clinicLateMinutes:
+        return '15';
+      case PatientProfileKey.clinicChangeContact:
+        return 'Call or email the clinic using the contact details above. Please call if you will be late.';
+      case PatientProfileKey.clinicLateCancellationFeeDisplay:
+        return '\$100 fee may apply';
+      case PatientProfileKey.clinicNoShowFeeDisplay:
+        return '\$100 fee may apply';
+      case PatientProfileKey.clinicLateArrivalRescheduleFeeDisplay:
+        return '\$100 fee may apply';
+      case PatientProfileKey.clinicAppointmentPolicyExceptionText:
+        return 'If you arrive late and we can still see you, there is no late-arrival fee. If we initiate a schedule change, there is no fee. Call or email us to request a review, including after an illness or emergency.';
+      case PatientProfileKey.clinicEsignSamplePdfUrl:
+        return 'https://cdn.skinsyncai.com/samples/esign-sample-document.pdf';
       case PatientProfileKey.appointmentId:
         return 'APT-2026-9876';
       case PatientProfileKey.appointmentKey:
@@ -2294,6 +2357,123 @@ class AttestationCheckboxesConfig {
   }
 }
 
+/// Reusable configuration for E-SIGN "Demonstrate Access" sample PDF checks
+/// (Federal E-SIGN Act, 15 U.S.C. 7001(c)).
+///
+/// Requires opening a sample PDF before confirming readability, captures UTC
+/// timestamp evidence, and surfaces clinic contact details on failure.
+class DocumentAccessCheckConfig {
+  const DocumentAccessCheckConfig({
+    this.actionButtonLabel = 'Open sample PDF',
+    this.samplePdfUrlKey = 'clinic.esign_sample_pdf_url',
+    this.confirmationLabel = 'I opened and could read the sample PDF.',
+    this.troubleActionLabel = 'Having trouble opening the sample PDF?',
+    this.failureHelpText =
+        'If you cannot open or read the sample PDF, call {{clinic.phone}} or email {{clinic.email}} to request free paper copies.',
+    this.sampleDocumentTitle = 'Sample Electronic Document (PDF)',
+    this.sampleDocumentBody =
+        'If you can read this sample PDF on your device, your device and PDF viewer meet the requirements to receive electronic clinic records and notices through SkinSync AI.',
+    this.requireOpenBeforeConfirm = true,
+    this.neverPrecheck = true,
+    this.captureTimestampEvidence = true,
+  });
+
+  factory DocumentAccessCheckConfig.fromJson(Map<String, dynamic> json) {
+    return DocumentAccessCheckConfig(
+      actionButtonLabel:
+          (json['action_button_label'] ?? json['actionButtonLabel'])
+              ?.toString() ??
+          'Open sample PDF',
+      samplePdfUrlKey:
+          (json['sample_pdf_url_key'] ?? json['samplePdfUrlKey'])?.toString() ??
+          'clinic.esign_sample_pdf_url',
+      confirmationLabel:
+          (json['confirmation_label'] ?? json['confirmationLabel'])
+              ?.toString() ??
+          'I opened and could read the sample PDF.',
+      troubleActionLabel:
+          (json['trouble_action_label'] ?? json['troubleActionLabel'])
+              ?.toString() ??
+          'Having trouble opening the sample PDF?',
+      failureHelpText:
+          (json['failure_help_text'] ?? json['failureHelpText'])?.toString() ??
+          'If you cannot open or read the sample PDF, call {{clinic.phone}} or email {{clinic.email}} to request free paper copies.',
+      sampleDocumentTitle:
+          (json['sample_document_title'] ?? json['sampleDocumentTitle'])
+              ?.toString() ??
+          'Sample Electronic Document (PDF)',
+      sampleDocumentBody:
+          (json['sample_document_body'] ?? json['sampleDocumentBody'])
+              ?.toString() ??
+          'If you can read this sample PDF on your device, your device and PDF viewer meet the requirements to receive electronic clinic records and notices through SkinSync AI.',
+      requireOpenBeforeConfirm:
+          json['require_open_before_confirm'] as bool? ??
+          json['requireOpenBeforeConfirm'] as bool? ??
+          true,
+      neverPrecheck:
+          json['never_precheck'] as bool? ??
+          json['neverPrecheck'] as bool? ??
+          true,
+      captureTimestampEvidence:
+          json['capture_timestamp_evidence'] as bool? ??
+          json['captureTimestampEvidence'] as bool? ??
+          true,
+    );
+  }
+
+  final String actionButtonLabel;
+  final String samplePdfUrlKey;
+  final String confirmationLabel;
+  final String troubleActionLabel;
+  final String failureHelpText;
+  final String sampleDocumentTitle;
+  final String sampleDocumentBody;
+  final bool requireOpenBeforeConfirm;
+  final bool neverPrecheck;
+  final bool captureTimestampEvidence;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'action_button_label': actionButtonLabel,
+    'sample_pdf_url_key': samplePdfUrlKey,
+    'confirmation_label': confirmationLabel,
+    'trouble_action_label': troubleActionLabel,
+    'failure_help_text': failureHelpText,
+    'sample_document_title': sampleDocumentTitle,
+    'sample_document_body': sampleDocumentBody,
+    'require_open_before_confirm': requireOpenBeforeConfirm,
+    'never_precheck': neverPrecheck,
+    'capture_timestamp_evidence': captureTimestampEvidence,
+  };
+
+  DocumentAccessCheckConfig copyWith({
+    String? actionButtonLabel,
+    String? samplePdfUrlKey,
+    String? confirmationLabel,
+    String? troubleActionLabel,
+    String? failureHelpText,
+    String? sampleDocumentTitle,
+    String? sampleDocumentBody,
+    bool? requireOpenBeforeConfirm,
+    bool? neverPrecheck,
+    bool? captureTimestampEvidence,
+  }) {
+    return DocumentAccessCheckConfig(
+      actionButtonLabel: actionButtonLabel ?? this.actionButtonLabel,
+      samplePdfUrlKey: samplePdfUrlKey ?? this.samplePdfUrlKey,
+      confirmationLabel: confirmationLabel ?? this.confirmationLabel,
+      troubleActionLabel: troubleActionLabel ?? this.troubleActionLabel,
+      failureHelpText: failureHelpText ?? this.failureHelpText,
+      sampleDocumentTitle: sampleDocumentTitle ?? this.sampleDocumentTitle,
+      sampleDocumentBody: sampleDocumentBody ?? this.sampleDocumentBody,
+      requireOpenBeforeConfirm:
+          requireOpenBeforeConfirm ?? this.requireOpenBeforeConfirm,
+      neverPrecheck: neverPrecheck ?? this.neverPrecheck,
+      captureTimestampEvidence:
+          captureTimestampEvidence ?? this.captureTimestampEvidence,
+    );
+  }
+}
+
 /// Dynamic Template Parser that evaluates {{key}} or {key} placeholders against DTO values
 class FormTemplateParser {
   static Map<String, String> get sampleMap {
@@ -2945,6 +3125,7 @@ class FormDynamicFieldModel {
     this.paymentAuthConfig,
     this.policyConfig,
     this.attestationConfig,
+    this.accessCheckConfig,
     this.tableConfig,
     this.rolePermissions = const FieldRolePermissions(),
     this.validationRules,
@@ -3033,6 +3214,14 @@ class FormDynamicFieldModel {
                   as Map<String, dynamic>,
             )
           : null,
+      accessCheckConfig:
+          (json['access_check_config'] ?? json['accessCheckConfig'])
+              is Map<String, dynamic>
+          ? DocumentAccessCheckConfig.fromJson(
+              (json['access_check_config'] ?? json['accessCheckConfig'])
+                  as Map<String, dynamic>,
+            )
+          : null,
       tableConfig:
           (json['table_config'] ?? json['tableConfig']) is Map<String, dynamic>
           ? DataTableConfig.fromJson(
@@ -3098,6 +3287,7 @@ class FormDynamicFieldModel {
   final PaymentAuthorizationConfig? paymentAuthConfig;
   final PolicyDisclosureConfig? policyConfig;
   final AttestationCheckboxesConfig? attestationConfig;
+  final DocumentAccessCheckConfig? accessCheckConfig;
   final DataTableConfig? tableConfig;
   final FieldRolePermissions rolePermissions;
   final FieldValidationRules? validationRules;
@@ -3187,6 +3377,8 @@ class FormDynamicFieldModel {
       if (policyConfig != null) 'policy_config': policyConfig!.toJson(),
       if (attestationConfig != null)
         'attestation_config': attestationConfig!.toJson(),
+      if (accessCheckConfig != null)
+        'access_check_config': accessCheckConfig!.toJson(),
       if (tableConfig != null) 'table_config': tableConfig!.toJson(),
       'role_permissions': rolePermissions.toJson(),
       if (validationRules != null && validationRules!.hasAnyRule)
@@ -3223,6 +3415,7 @@ class FormDynamicFieldModel {
     PaymentAuthorizationConfig? paymentAuthConfig,
     PolicyDisclosureConfig? policyConfig,
     AttestationCheckboxesConfig? attestationConfig,
+    DocumentAccessCheckConfig? accessCheckConfig,
     DataTableConfig? tableConfig,
     FieldRolePermissions? rolePermissions,
     FieldValidationRules? validationRules,
@@ -3238,6 +3431,7 @@ class FormDynamicFieldModel {
     bool clearPaymentAuthConfig = false,
     bool clearPolicyConfig = false,
     bool clearAttestationConfig = false,
+    bool clearAccessCheckConfig = false,
     bool clearTableConfig = false,
     bool clearValidationRules = false,
     bool clearVisibility = false,
@@ -3270,6 +3464,9 @@ class FormDynamicFieldModel {
       attestationConfig: clearAttestationConfig
           ? null
           : (attestationConfig ?? this.attestationConfig),
+      accessCheckConfig: clearAccessCheckConfig
+          ? null
+          : (accessCheckConfig ?? this.accessCheckConfig),
       tableConfig: clearTableConfig ? null : (tableConfig ?? this.tableConfig),
       rolePermissions: rolePermissions ?? this.rolePermissions,
       validationRules: clearValidationRules
@@ -3464,6 +3661,7 @@ class FormDefinitionModel {
     this.globalSku,
     this.version = 'v1.0',
     this.versionId,
+    this.submitLabel,
     this.createdAt,
     this.updatedAt,
     this.createdBy,
@@ -3527,6 +3725,8 @@ class FormDefinitionModel {
       globalSku: json['global_sku'] as String? ?? json['globalSku'] as String?,
       version: json['version'] as String? ?? 'v1.0',
       versionId: json['version_id'] as String? ?? json['versionId'] as String?,
+      submitLabel:
+          json['submit_label'] as String? ?? json['submitLabel'] as String?,
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'].toString())
           : null,
@@ -3592,6 +3792,7 @@ class FormDefinitionModel {
   final String? globalSku;
   final String version;
   final String? versionId;
+  final String? submitLabel;
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final String? createdBy;
@@ -3664,6 +3865,8 @@ class FormDefinitionModel {
       'status': status.value,
       'global_sku': globalSku,
       'version': version,
+      if (submitLabel != null && submitLabel!.trim().isNotEmpty)
+        'submit_label': submitLabel,
       'field_count': fieldCount,
       if (versionId != null) 'version_id': versionId,
       if (createdAt != null) 'created_at': createdAt!.toIso8601String(),
@@ -3691,6 +3894,7 @@ class FormDefinitionModel {
     String? globalSku,
     String? version,
     String? versionId,
+    String? submitLabel,
     DateTime? createdAt,
     DateTime? updatedAt,
     String? createdBy,
@@ -3713,6 +3917,7 @@ class FormDefinitionModel {
       globalSku: globalSku ?? this.globalSku,
       version: version ?? this.version,
       versionId: versionId ?? this.versionId,
+      submitLabel: submitLabel ?? this.submitLabel,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       createdBy: createdBy ?? this.createdBy,

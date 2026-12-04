@@ -371,7 +371,7 @@ class _SkinSyncFormPreviewState extends State<SkinSyncFormPreview>
       formContext: _effectiveContext,
       initialValues: _liveValues,
       audienceRole: _simulatedRole,
-      submitLabel: 'Sign & Submit Preview',
+      submitLabel: widget.formDefinition.submitLabel ?? 'Sign & Submit Preview',
       onValuesChanged: (vals) {
         _liveValues = vals;
       },

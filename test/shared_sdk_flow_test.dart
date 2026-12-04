@@ -15,9 +15,11 @@ Widget _wrapDesktop(Widget child) {
 
 void main() {
   group('SkinSync Forms Shared SDK End-to-End Flow', () {
-    test('Curated catalog, importer & contract validator cover all 9 form_templates/', () {
+    test('Curated catalog, importer & contract validator cover all 11 form_templates/', () {
       final files = <String>[
+        '../form_templates/SS-017_Consent_to_Electronic_Records_and_Signatures_v1.0.md',
         '../form_templates/SS-018_Privacy_Notice_and_Communication_Preferences_v1.0.md',
+        '../form_templates/SS-019_Appointment_Policy_Acknowledgment_v1.0.md',
         '../form_templates/SS-020_Payment_Policy_Acknowledgment_v1.0.md',
         '../form_templates/SS-021_Clinic_Telemedicine_Consent_v1.0.md',
         '../form_templates/SS-022_Clinical_Photo_and_Video_Consent_v1.0.md',
@@ -29,8 +31,8 @@ void main() {
       ];
 
       expect(FormWidgetLibraryCategory.values.length, 6);
-      expect(FormWidgetLibraryCatalog.allWidgets.length, 30);
-      expect(FormWidgetLibraryCatalog.templateBindingKeys.length, 53);
+      expect(FormWidgetLibraryCatalog.allWidgets.length, 31);
+      expect(FormWidgetLibraryCatalog.templateBindingKeys.length, 63);
       expect(FormWidgetLibraryCatalog.templateBindingNamespaces.length, 5);
 
       final sampleCtx = FormsBindingRegistry.samplePreviewContext();
@@ -88,7 +90,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Starter section auto-created with Clinic Legal Name + Patient Full Name
-      expect(find.text('Widget Library (30)'), findsOneWidget);
+      expect(find.text('Widget Library (31)'), findsOneWidget);
       expect(find.text('Clinic & Patient Identity'), findsWidgets);
 
       // Add a Short Text Field from the left palette
@@ -875,6 +877,311 @@ void main() {
         expect(String.fromCharCodes(agreedPdf.take(5)), '%PDF-');
         expect(String.fromCharCodes(declinedPdf.take(5)), '%PDF-');
         expect(agreedPdf.length, greaterThan(declinedPdf.length));
+      },
+    );
+
+    testWidgets(
+      'SS-019 Appointment Policy Acknowledgment renders dynamic split fee table, optional processing fee, Agree vs Decline, and valid PDFs',
+      (tester) async {
+        final file = File(
+          '../form_templates/SS-019_Appointment_Policy_Acknowledgment_v1.0.md',
+        );
+        expect(file.existsSync(), isTrue);
+
+        final parsed = FormSchemaJsonImporter.parse(file.readAsStringSync());
+        expect(parsed.globalSku, 'SS-019');
+        expect(parsed.version, 'v1.0');
+        expect(FormContractValidator.validate(parsed), isEmpty);
+
+        final roundtripped = FormDefinitionModel.fromJson(parsed.toJson());
+        expect(roundtripped.sections.length, parsed.sections.length);
+        expect(
+          roundtripped.sections.expand((s) => s.fields).length,
+          parsed.sections.expand((s) => s.fields).length,
+        );
+
+        final baseCtx = FormWidgetLibraryCatalog.sampleFormContext();
+        final splitFeeCtx = baseCtx.copyWith(
+          clinicData: <String, dynamic>{
+            ...baseCtx.clinicData,
+            'processing_fee_enabled': 'false',
+            'appointment_policy_fee_rows': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'rule':
+                    'Cancel or reschedule at least 24 hours before the visit',
+                'fee': 'No fee',
+              },
+              <String, dynamic>{
+                'rule': 'Cancel less than 24 hours before the visit',
+                'fee': '\$75 fee may apply',
+              },
+              <String, dynamic>{
+                'rule': 'Reschedule less than 24 hours before the visit',
+                'fee': '\$50 fee may apply',
+              },
+              <String, dynamic>{
+                'rule': 'Miss the visit without contacting the clinic',
+                'fee': '\$100 fee may apply',
+              },
+            ],
+          },
+        );
+
+        // 1. Default context -> 4-row fee table + processing fee note visible + Agree/Decline neither preselected
+        await tester.pumpWidget(
+          _wrapDesktop(
+            Scaffold(
+              body: SingleChildScrollView(
+                child: SkinSyncFormRenderer(
+                  key: const ValueKey('ss019_default'),
+                  formDefinition: roundtripped,
+                  formContext: baseCtx,
+                  audienceRole: FormAudienceRole.patient,
+                  shrinkWrap: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Appointment Policy Acknowledgment'), findsWidgets);
+        expect(find.text('If your plans change'), findsOneWidget);
+        expect(
+          find.text('Cancel or reschedule at least 24 hours before the visit'),
+          findsOneWidget,
+        );
+        expect(find.text('One appointment fee per visit'), findsOneWidget);
+        expect(find.text('Credit card processing fee'), findsOneWidget);
+        expect(find.textContaining('Type your full name'), findsOneWidget);
+
+        // 2. Selecting Decline and exit hides agreement checkbox & typed full name
+        final declineOption = find.text('Decline and exit');
+        await tester.ensureVisible(declineOption);
+        await tester.tap(declineOption);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Appointment Policy Declined'), findsOneWidget);
+        expect(find.textContaining('Type your full name'), findsNothing);
+
+        // 3. Split fee context with processing fee disabled -> separate cancel/reschedule rows & no processing fee note
+        await tester.pumpWidget(
+          _wrapDesktop(
+            Scaffold(
+              body: SingleChildScrollView(
+                child: SkinSyncFormRenderer(
+                  key: const ValueKey('ss019_split_fees'),
+                  formDefinition: roundtripped,
+                  formContext: splitFeeCtx,
+                  audienceRole: FormAudienceRole.patient,
+                  shrinkWrap: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Cancel less than 24 hours before the visit'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Reschedule less than 24 hours before the visit'),
+          findsOneWidget,
+        );
+        expect(find.text('\$75 fee may apply'), findsOneWidget);
+        expect(find.text('\$50 fee may apply'), findsOneWidget);
+        expect(find.text('Credit card processing fee'), findsNothing);
+
+        // 4. PDF generation for agreed vs declined submissions
+        final agreedPdf = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: roundtripped,
+          submission: FormSubmissionModel(
+            templateId: 19,
+            templateVersion: roundtripped.version,
+            status: FormSubmissionStatus.signed,
+            submittedByRole: FormAudienceRole.patient,
+            responses: const <String, dynamic>{
+              'form.appointment_policy_decision': 'Agree and book',
+              'form.appointment_policy_agreement': <String>[
+                'I have read and agree to the appointment policy shown above for {{clinic.name}}, including when a fee may apply and how I can accept or decline future changes.',
+              ],
+              'form.typed_full_name': 'Sarah Johnson',
+            },
+          ),
+          formContext: baseCtx,
+          audienceRole: FormAudienceRole.patient,
+        );
+
+        final declinedPdf = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: roundtripped,
+          submission: FormSubmissionModel(
+            templateId: 19,
+            templateVersion: roundtripped.version,
+            status: FormSubmissionStatus.submitted,
+            submittedByRole: FormAudienceRole.patient,
+            responses: const <String, dynamic>{
+              'form.appointment_policy_decision': 'Decline and exit',
+            },
+          ),
+          formContext: splitFeeCtx,
+          audienceRole: FormAudienceRole.patient,
+        );
+
+        expect(String.fromCharCodes(agreedPdf.take(5)), '%PDF-');
+        expect(String.fromCharCodes(declinedPdf.take(5)), '%PDF-');
+        expect(agreedPdf.length, greaterThan(declinedPdf.length));
+      },
+    );
+
+    testWidgets(
+      'SS-017 E-SIGN Consent enforces Open sample PDF access check, clinic fallback on failure, Sign and continue, and generates valid PDFs',
+      (tester) async {
+        tester.view.physicalSize = const Size(600, 1800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final file = File(
+          '../form_templates/SS-017_Consent_to_Electronic_Records_and_Signatures_v1.0.md',
+        );
+        expect(file.existsSync(), isTrue);
+
+        final parsed = FormSchemaJsonImporter.parse(file.readAsStringSync());
+        expect(FormContractValidator.validate(parsed), isEmpty);
+        expect(parsed.globalSku, 'SS-017');
+        expect(parsed.version, 'v1.0');
+        expect(parsed.submitLabel, 'Sign and continue');
+
+        final roundtripped = FormDefinitionModel.fromJson(parsed.toJson());
+        expect(roundtripped.submitLabel, 'Sign and continue');
+        expect(
+          roundtripped.sections.expand((s) => s.fields).length,
+          parsed.sections.expand((s) => s.fields).length,
+        );
+
+        final ctx = FormsBindingRegistry.samplePreviewContext();
+
+        // 1. Failure path: onOpenSamplePdf returns false -> clinic contact fallback shown, submit blocked
+        FormSubmissionResult? failedSubmission;
+        await tester.pumpWidget(
+          _wrapDesktop(
+            Scaffold(
+              body: SingleChildScrollView(
+                child: SkinSyncFormRenderer(
+                  key: const ValueKey('ss017_fail_flow'),
+                  formDefinition: roundtripped,
+                  formContext: ctx,
+                  audienceRole: FormAudienceRole.patient,
+                  shrinkWrap: true,
+                  onOpenSamplePdf: (_, _) async => false,
+                  onSubmissionResult: (res) => failedSubmission = res,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Consent to Electronic Records and Signatures'),
+          findsWidgets,
+        );
+        expect(find.text('Sign and continue'), findsOneWidget);
+        expect(find.text('Open sample PDF'), findsOneWidget);
+
+        await tester.tap(find.text('Open sample PDF'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.textContaining('+1 (310) 555-0199'),
+          findsWidgets,
+        );
+
+        final failSubmitBtn = find.text('Sign and continue');
+        await tester.ensureVisible(failSubmitBtn);
+        await tester.tap(failSubmitBtn);
+        await tester.pumpAndSettle();
+        expect(failedSubmission, isNull);
+        expect(
+          find.text(
+            'Please open the sample PDF and confirm that you can read it before signing.',
+          ),
+          findsOneWidget,
+        );
+
+        // 2. Success path with built-in in-memory sample PDF preview dialog
+        FormSubmissionResult? signedSubmission;
+        await tester.pumpWidget(
+          _wrapDesktop(
+            Scaffold(
+              body: SingleChildScrollView(
+                child: SkinSyncFormRenderer(
+                  key: const ValueKey('ss017_success_flow'),
+                  formDefinition: roundtripped,
+                  formContext: ctx,
+                  audienceRole: FormAudienceRole.patient,
+                  shrinkWrap: true,
+                  onSubmissionResult: (res) => signedSubmission = res,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Open built-in sample PDF preview dialog & close it as readable
+        await tester.tap(find.text('Open sample PDF'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Verified PDF document'), findsOneWidget);
+
+        await tester.tap(find.text('Close sample PDF'));
+        await tester.pumpAndSettle();
+        expect(find.text('Sample Opened'), findsOneWidget);
+
+        // Confirm readability checkbox
+        final confirmCheckbox = find.byKey(
+          const ValueKey('confirm_sample_pdf_field_sample_pdf_access_check'),
+        );
+        await tester.ensureVisible(confirmCheckbox);
+        await tester.tap(confirmCheckbox);
+        await tester.pumpAndSettle();
+
+        // Type full name into blank signature field
+        final nameField = find.widgetWithText(
+          TextFormField,
+          'Type full name',
+        );
+        await tester.ensureVisible(nameField);
+        await tester.enterText(nameField, 'Sarah Johnson');
+        await tester.pumpAndSettle();
+
+        // Submit via "Sign and continue"
+        final submitBtn = find.text('Sign and continue');
+        await tester.ensureVisible(submitBtn);
+        await tester.tap(submitBtn);
+        await tester.pumpAndSettle();
+
+        expect(signedSubmission, isNotNull);
+        final accessAnswer =
+            signedSubmission!.answers['form.sample_pdf_access_check']
+                as Map<String, dynamic>;
+        expect(accessAnswer['opened'], isTrue);
+        expect(accessAnswer['confirmed'], isTrue);
+        expect(accessAnswer['opened_at'], isNotNull);
+        expect(accessAnswer['confirmed_at'], isNotNull);
+        expect(signedSubmission!.answers['form.typed_full_name'], 'Sarah Johnson');
+
+        // 3. Both sample access PDF and signed consent PDF produce valid %PDF- bytes
+        final samplePdfBytes = await MedSpaPdfGenerator.generateSampleAccessPdf(
+          formContext: ctx,
+        );
+        final signedPdfBytes = await signedSubmission!.generatePdfBytes();
+        expect(String.fromCharCodes(samplePdfBytes.take(5)), '%PDF-');
+        expect(String.fromCharCodes(signedPdfBytes.take(5)), '%PDF-');
+        expect(samplePdfBytes.length, greaterThan(400));
+        expect(signedPdfBytes.length, greaterThan(600));
       },
     );
   });
