@@ -54,6 +54,9 @@ class FormContractValidator {
     if (form.name.trim().isEmpty) {
       issues.add('Form template name is empty.');
     }
+    if (form.version.trim().isEmpty) {
+      issues.add('Form version number is required (e.g. v1.0).');
+    }
     if (form.sections.isEmpty) {
       issues.add('Form must contain at least one section.');
     }

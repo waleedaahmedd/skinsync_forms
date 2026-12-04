@@ -1,10 +1,11 @@
-import 'dart:typed_data';
+import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../bindings/binding_resolver.dart';
 import '../models/form_context.dart';
 import '../models/form_schema.dart';
 import '../models/form_submission.dart';
+import '../widgets/form_document_header.dart';
 
 class MedSpaPdfGenerator {
   const MedSpaPdfGenerator._();
@@ -562,13 +563,55 @@ class MedSpaPdfGenerator {
     return rows;
   }
 
+  static Future<pw.MemoryImage?> _loadHeaderLogoImage(
+    FormDocumentHeaderData headerData, {
+    Uint8List? clinicLogoBytes,
+  }) async {
+    final preferredBytes = clinicLogoBytes ?? headerData.logoBytes;
+    if (preferredBytes != null && preferredBytes.isNotEmpty) {
+      try {
+        return pw.MemoryImage(preferredBytes);
+      } catch (_) {
+        // Fall through to bundled SkinSync Ai splash logo.
+      }
+    }
+    try {
+      final data = await rootBundle.load(
+        FormDocumentHeaderData.defaultLogoBundlePath,
+      );
+      final bytes = data.buffer.asUint8List();
+      if (bytes.isNotEmpty) {
+        return pw.MemoryImage(bytes);
+      }
+    } catch (_) {
+      // Headless unit test environments without Flutter asset bundle.
+    }
+    return null;
+  }
+
   static Future<Uint8List> generateFormPdf({
     required FormDefinitionModel formDefinition,
     required FormSubmissionModel submission,
     required FormContextHolder formContext,
+    Uint8List? clinicLogoBytes,
+    bool includeListingDescription = false,
   }) async {
+    final headerData = FormDocumentHeaderData.resolve(formContext);
+    final logoImage = await _loadHeaderLogoImage(
+      headerData,
+      clinicLogoBytes: clinicLogoBytes,
+    );
+    final resolvedTitle = _resolve(formDefinition.name, formContext).trim();
+    final effectiveTitle = resolvedTitle.isNotEmpty
+        ? resolvedTitle
+        : formDefinition.name;
+    final versionLabel = formDefinition.version.trim().isNotEmpty
+        ? formDefinition.version.trim()
+        : 'v1.0';
+    final skuLabel = formDefinition.globalSku?.trim();
+
     final pdf = pw.Document(
-      title: formDefinition.name,
+      title: effectiveTitle,
       creator: 'SkinSync AI MedSpa Forms Engine',
     );
 
@@ -576,24 +619,35 @@ class MedSpaPdfGenerator {
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
-        header: (context) => pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: [
-            pw.Text(
-              'SkinSync AI MedSpa Clinical & Consent Record',
-              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
-            ),
-            pw.Text(
-              'Template Version: ${formDefinition.version}',
-              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
-            ),
-          ],
+        header: (context) => pw.Padding(
+          padding: const pw.EdgeInsets.only(bottom: 8),
+          child: pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text(
+                '${headerData.organizationName} | Clinical & Consent Record',
+                style: const pw.TextStyle(
+                  fontSize: 9.5,
+                  color: PdfColors.grey700,
+                ),
+              ),
+              pw.Text(
+                skuLabel != null && skuLabel.isNotEmpty
+                    ? '$skuLabel | Version: $versionLabel'
+                    : 'Version: $versionLabel',
+                style: const pw.TextStyle(
+                  fontSize: 9.5,
+                  color: PdfColors.grey700,
+                ),
+              ),
+            ],
+          ),
         ),
         footer: (context) => pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
             pw.Text(
-              'Generated securely by SkinSync AI Ecosystem',
+              'Generated securely by SkinSync Ai Ecosystem',
               style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey600),
             ),
             pw.Text(
@@ -603,51 +657,148 @@ class MedSpaPdfGenerator {
           ],
         ),
         build: (context) => <pw.Widget>[
-          pw.Header(
-            level: 0,
-            child: pw.Row(
-              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          // Fixed Branded Document Letterhead (Clinic or SkinSync Ai fallback)
+          pw.Container(
+            padding: const pw.EdgeInsets.all(14),
+            decoration: pw.BoxDecoration(
+              color: PdfColors.white,
+              border: pw.Border.all(color: PdfColors.grey300, width: 0.8),
+              borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8)),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                pw.Expanded(
-                  child: pw.Text(
-                    formDefinition.name,
-                    style: pw.TextStyle(
-                      fontSize: 20,
-                      fontWeight: pw.FontWeight.bold,
-                      color: _brandPurple,
+                pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    if (logoImage != null) ...[
+                      pw.Container(
+                        width: 44,
+                        height: 44,
+                        padding: const pw.EdgeInsets.all(4),
+                        decoration: pw.BoxDecoration(
+                          color: PdfColors.grey100,
+                          border: pw.Border.all(
+                            color: PdfColors.grey300,
+                            width: 0.5,
+                          ),
+                          borderRadius: const pw.BorderRadius.all(
+                            pw.Radius.circular(6),
+                          ),
+                        ),
+                        child: pw.Image(logoImage, fit: pw.BoxFit.contain),
+                      ),
+                      pw.SizedBox(width: 12),
+                    ],
+                    pw.Expanded(
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text(
+                            headerData.organizationName,
+                            style: pw.TextStyle(
+                              fontSize: 14,
+                              fontWeight: pw.FontWeight.bold,
+                              color: _brandNavy,
+                            ),
+                          ),
+                          if (headerData.address != null) ...[
+                            pw.SizedBox(height: 2),
+                            pw.Text(
+                              headerData.address!,
+                              style: const pw.TextStyle(
+                                fontSize: 9,
+                                color: PdfColors.grey700,
+                              ),
+                            ),
+                          ],
+                          if (headerData.phone != null ||
+                              headerData.email != null) ...[
+                            pw.SizedBox(height: 2),
+                            pw.Text(
+                              <String?>[
+                                headerData.phone,
+                                headerData.email,
+                              ].whereType<String>().join('  |  '),
+                              style: const pw.TextStyle(
+                                fontSize: 9,
+                                color: PdfColors.grey700,
+                              ),
+                            ),
+                          ] else if (!headerData.isClinicBranded) ...[
+                            pw.SizedBox(height: 2),
+                            pw.Text(
+                              'Official Clinical & Consent Document',
+                              style: const pw.TextStyle(
+                                fontSize: 9,
+                                color: PdfColors.grey700,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  ),
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: const pw.BoxDecoration(
+                        color: _brandLightPurple,
+                        borderRadius: pw.BorderRadius.all(
+                          pw.Radius.circular(4),
+                        ),
+                      ),
+                      child: pw.Text(
+                        'Status: ${submission.status.label}',
+                        style: pw.TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: _brandGreen,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                pw.Container(
-                  padding: const pw.EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: pw.BoxDecoration(
-                    color: _brandLightPurple,
-                    borderRadius: const pw.BorderRadius.all(
-                      pw.Radius.circular(4),
+                pw.SizedBox(height: 10),
+                pw.Divider(color: PdfColors.grey300, height: 1),
+                pw.SizedBox(height: 8),
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: pw.CrossAxisAlignment.center,
+                  children: [
+                    pw.Expanded(
+                      child: pw.Text(
+                        effectiveTitle,
+                        style: pw.TextStyle(
+                          fontSize: 16,
+                          fontWeight: pw.FontWeight.bold,
+                          color: _brandPurple,
+                        ),
+                      ),
                     ),
-                  ),
-                  child: pw.Text(
-                    'Status: ${submission.status.label}',
-                    style: pw.TextStyle(
-                      fontSize: 11,
-                      fontWeight: pw.FontWeight.bold,
-                      color: _brandGreen,
+                    pw.Text(
+                      versionLabel,
+                      style: pw.TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: pw.FontWeight.bold,
+                        color: _brandNavy,
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ],
             ),
           ),
-          if (formDefinition.description != null &&
+          pw.SizedBox(height: 12),
+          if (includeListingDescription &&
+              formDefinition.description != null &&
               formDefinition.description!.trim().isNotEmpty) ...[
             pw.Paragraph(
               text: _resolve(formDefinition.description!, formContext),
               style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey800),
             ),
-            pw.SizedBox(height: 12),
+            pw.SizedBox(height: 10),
           ],
           pw.Container(
             padding: const pw.EdgeInsets.all(10),
@@ -754,7 +905,7 @@ class MedSpaPdfGenerator {
                     pw.SizedBox(height: 24),
                     pw.Text(
                       submission.signatures['provider'] ??
-                          'Verified by SkinSync AI',
+                          'Verified by SkinSync Ai',
                       style: pw.TextStyle(
                         fontSize: 9,
                         color: _brandPurple,
@@ -776,11 +927,16 @@ class MedSpaPdfGenerator {
 /// Convenience PDF export helper on [FormSubmissionResult].
 extension FormSubmissionResultPdfExtension on FormSubmissionResult {
   /// Generates the signed A4 MedSpa PDF bytes for this submission result.
-  Future<Uint8List> generatePdfBytes() {
+  Future<Uint8List> generatePdfBytes({
+    Uint8List? clinicLogoBytes,
+    bool includeListingDescription = false,
+  }) {
     return MedSpaPdfGenerator.generateFormPdf(
       formDefinition: formDefinition,
       submission: submission,
       formContext: formContext,
+      clinicLogoBytes: clinicLogoBytes,
+      includeListingDescription: includeListingDescription,
     );
   }
 }

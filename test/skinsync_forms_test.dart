@@ -229,7 +229,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Consent Builder'), findsOneWidget);
+      expect(find.text('Consent Builder'), findsAtLeastNWidgets(1));
+      expect(find.text('Form Listing Details'), findsOneWidget);
       expect(find.text('Save Draft'), findsOneWidget);
       expect(find.text('Publish'), findsOneWidget);
     });
@@ -1124,6 +1125,182 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(formKey.currentState!.validateAndSubmit(), isFalse);
+      },
+    );
+
+    test(
+      'FormDocumentHeaderData resolves clinic details and falls back to SkinSync Ai + splashLogo',
+      () {
+        final clinicHeader = FormDocumentHeaderData.resolve(
+          const FormContextHolder(
+            clinicData: {
+              'name': 'Beverly Hills MedSpa',
+              'logo': 'https://cdn.example.com/clinic-logo.png',
+              'address': '450 N Bedford Dr, Beverly Hills, CA',
+              'phone': '+1 (310) 555-0199',
+              'email': 'care@bhmedspa.com',
+            },
+          ),
+        );
+        expect(clinicHeader.isClinicBranded, isTrue);
+        expect(clinicHeader.organizationName, equals('Beverly Hills MedSpa'));
+        expect(
+          clinicHeader.logoUrl,
+          equals('https://cdn.example.com/clinic-logo.png'),
+        );
+        expect(
+          clinicHeader.address,
+          equals('450 N Bedford Dr, Beverly Hills, CA'),
+        );
+        expect(clinicHeader.phone, equals('+1 (310) 555-0199'));
+        expect(clinicHeader.email, equals('care@bhmedspa.com'));
+
+        // Empty clinic details -> SkinSync Ai fallback
+        final fallbackHeader = FormDocumentHeaderData.resolve(
+          const FormContextHolder(
+            patientData: {'full_name': 'Jane Doe'},
+            clinicData: {'name': '', 'address': '   '},
+          ),
+        );
+        expect(fallbackHeader.isClinicBranded, isFalse);
+        expect(fallbackHeader.organizationName, equals('SkinSync Ai'));
+        expect(fallbackHeader.logoUrl, isNull);
+        expect(fallbackHeader.address, isNull);
+        expect(fallbackHeader.phone, isNull);
+
+        // Null context -> SkinSync Ai fallback
+        final nullHeader = FormDocumentHeaderData.resolve(null);
+        expect(nullHeader.isClinicBranded, isFalse);
+        expect(nullHeader.organizationName, equals('SkinSync Ai'));
+      },
+    );
+
+    testWidgets(
+      'SkinSyncFormRenderer renders fixed clinic/SkinSync Ai header and hides listing description by default',
+      (tester) async {
+        const def = FormDefinitionModel(
+          id: 99,
+          name: 'Botox Consent Form',
+          description: 'Internal listing description shown only in admin table',
+          version: 'v2.4',
+          globalSku: 'SS-099',
+          sections: [
+            FormSectionModel(
+              id: 's1',
+              title: 'Consent Section',
+              fields: [
+                FormDynamicFieldModel(
+                  id: 'f1',
+                  type: FormDynamicFieldType.shortText,
+                  label: 'Patient Initials',
+                ),
+              ],
+            ),
+          ],
+        );
+
+        // 1. Clinic details present -> clinic name, address, phone shown; listing description hidden
+        await tester.pumpWidget(
+          ScreenUtilPlusInit(
+            designSize: const Size(430, 1200),
+            minTextAdapt: true,
+            builder: (context, child) => MaterialApp(
+              theme: AppTheme.lightTheme(context),
+              home: const Scaffold(
+                body: SkinSyncFormRenderer(
+                  formDefinition: def,
+                  formContext: FormContextHolder(
+                    clinicData: {
+                      'name': 'Glow Aesthetics Studio',
+                      'address': '123 Main St, Miami, FL',
+                      'phone': '+1 (305) 555-0101',
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Glow Aesthetics Studio'), findsOneWidget);
+        expect(find.text('123 Main St, Miami, FL'), findsOneWidget);
+        expect(find.text('+1 (305) 555-0101'), findsOneWidget);
+        expect(find.text('Botox Consent Form'), findsOneWidget);
+        expect(find.text('v2.4'), findsOneWidget);
+        expect(
+          find.text('Internal listing description shown only in admin table'),
+          findsNothing,
+        );
+
+        // 2. Clinic details absent -> SkinSync Ai fallback shown
+        await tester.pumpWidget(
+          ScreenUtilPlusInit(
+            designSize: const Size(430, 1200),
+            minTextAdapt: true,
+            builder: (context, child) => MaterialApp(
+              theme: AppTheme.lightTheme(context),
+              home: const Scaffold(
+                body: SkinSyncFormRenderer(
+                  formDefinition: def,
+                  formContext: FormContextHolder(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('SkinSync Ai'), findsOneWidget);
+        expect(find.text('Botox Consent Form'), findsOneWidget);
+        expect(find.text('v2.4'), findsOneWidget);
+        expect(
+          find.text('Internal listing description shown only in admin table'),
+          findsNothing,
+        );
+      },
+    );
+
+    test(
+      'MedSpaPdfGenerator generates valid PDF in SkinSync Ai fallback mode and rejects empty version in validator',
+      () async {
+        const emptyVerForm = FormDefinitionModel(
+          id: 100,
+          name: 'Platform Policy',
+          description: 'Listing only summary',
+          version: '',
+          sections: [
+            FormSectionModel(
+              id: 's1',
+              title: 'Terms',
+              fields: [
+                FormDynamicFieldModel(
+                  id: 'f1',
+                  type: FormDynamicFieldType.shortText,
+                  label: 'Full Name',
+                ),
+              ],
+            ),
+          ],
+        );
+        final issues = FormContractValidator.validate(emptyVerForm);
+        expect(
+          issues.any((i) => i.toLowerCase().contains('version')),
+          isTrue,
+        );
+
+        final validForm = emptyVerForm.copyWith(version: 'v3.0');
+        final bytes = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: validForm,
+          submission: const FormSubmissionModel(
+            submissionId: 'sub_100',
+            templateId: 100,
+            templateVersion: 'v3.0',
+            status: FormSubmissionStatus.signed,
+          ),
+          formContext: const FormContextHolder(),
+        );
+        expect(String.fromCharCodes(bytes.take(5)), equals('%PDF-'));
       },
     );
   });

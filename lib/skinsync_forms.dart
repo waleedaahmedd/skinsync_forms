@@ -22,6 +22,7 @@ export 'engine/form_contract_validator.dart';
 
 // Widgets: Builder, Renderer, Preview, Signed PDF Viewer & Dialogs
 export 'widgets/form_ui_tokens.dart';
+export 'widgets/form_document_header.dart';
 export 'widgets/form_renderer.dart';
 export 'widgets/form_builder.dart';
 export 'widgets/form_builder_inspector.dart';

@@ -96,16 +96,30 @@ class SkinSyncFormInspector extends StatelessWidget {
 
   List<Widget> _buildFormAndSectionInspector() {
     return <Widget>[
-      _sectionHeading('Form Template Metadata', Icons.description_outlined),
+      _sectionHeading('Form Listing Metadata', Icons.description_outlined),
       const SizedBox(height: 10),
       _labeledField(
-        label: 'Description',
+        label: 'Form Name',
         child: TextFormField(
+          key: ValueKey<String>('form_name_${form.id}'),
+          initialValue: form.name,
+          style: SkinSyncFormUi.textStyle(size: 12.5),
+          decoration: SkinSyncFormUi.inputDecoration(
+            hintText: 'e.g. Neurotoxin Informed Consent',
+          ),
+          onChanged: (v) => onUpdateForm(form.copyWith(name: v)),
+        ),
+      ),
+      const SizedBox(height: 10),
+      _labeledField(
+        label: 'Listing Description (List View Only)',
+        child: TextFormField(
+          key: ValueKey<String>('form_desc_${form.id}'),
           initialValue: form.description ?? '',
           maxLines: 3,
           style: SkinSyncFormUi.textStyle(size: 12.5),
           decoration: SkinSyncFormUi.inputDecoration(
-            hintText: 'Brief purpose or instructions...',
+            hintText: 'Shown in listing tables & search only...',
           ),
           onChanged: (v) => onUpdateForm(form.copyWith(description: v)),
         ),
@@ -115,8 +129,9 @@ class SkinSyncFormInspector extends StatelessWidget {
         children: <Widget>[
           Expanded(
             child: _labeledField(
-              label: 'Version',
+              label: 'Version Number',
               child: TextFormField(
+                key: ValueKey<String>('form_ver_${form.id}'),
                 initialValue: form.version,
                 style: SkinSyncFormUi.textStyle(size: 12.5),
                 decoration: SkinSyncFormUi.inputDecoration(hintText: 'v1.0'),

@@ -8,6 +8,7 @@ import '../models/form_schema.dart';
 import '../models/form_submission.dart';
 import 'form_builder_inspector.dart';
 import 'form_contract_dialogs.dart';
+import 'form_document_header.dart';
 import 'form_preview_view.dart';
 import 'form_ui_tokens.dart';
 import 'signed_pdf_viewer.dart';
@@ -145,6 +146,8 @@ class SkinSyncFormBuilder extends StatefulWidget {
 class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
   late FormDefinitionModel _form;
   late TextEditingController _nameController;
+  late TextEditingController _versionController;
+  late TextEditingController _descriptionController;
   final TextEditingController _searchController = TextEditingController();
 
   late FormBuilderViewMode _viewMode;
@@ -152,6 +155,8 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
   String? _selectedFieldId;
   String _searchQuery = '';
   bool _hasUnsavedChanges = false;
+  bool _showListingDetailsCard = true;
+  bool _previewClinicBranding = true;
 
   final Set<FormWidgetLibraryCategory> _expandedCategories =
       <FormWidgetLibraryCategory>{...FormWidgetLibraryCategory.values};
@@ -169,6 +174,10 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
     _viewMode = widget.config.initialViewMode;
     _form = _ensureStarterSection(widget.initialDefinition);
     _nameController = TextEditingController(text: _form.name);
+    _versionController = TextEditingController(text: _form.version);
+    _descriptionController = TextEditingController(
+      text: _form.description ?? '',
+    );
     _activeSectionId = _form.sections.isNotEmpty
         ? _form.sections.first.id
         : null;
@@ -178,8 +187,23 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
   @override
   void dispose() {
     _nameController.dispose();
+    _versionController.dispose();
+    _descriptionController.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _syncMetadataControllers(FormDefinitionModel def) {
+    if (_nameController.text != def.name) {
+      _nameController.text = def.name;
+    }
+    if (_versionController.text != def.version) {
+      _versionController.text = def.version;
+    }
+    final nextDesc = def.description ?? '';
+    if (_descriptionController.text != nextDesc) {
+      _descriptionController.text = nextDesc;
+    }
   }
 
   FormDefinitionModel _ensureStarterSection(FormDefinitionModel def) {
@@ -285,7 +309,7 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
     final prev = _undoStack.removeLast();
     setState(() {
       _form = prev;
-      _nameController.text = prev.name;
+      _syncMetadataControllers(prev);
       _hasUnsavedChanges = true;
     });
     widget.onChanged?.call(_form);
@@ -297,7 +321,7 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
     final next = _redoStack.removeLast();
     setState(() {
       _form = next;
-      _nameController.text = next.name;
+      _syncMetadataControllers(next);
       _hasUnsavedChanges = true;
     });
     widget.onChanged?.call(_form);
@@ -452,7 +476,7 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
   void _applyImportedForm(FormDefinitionModel imported) {
     _mutateForm(imported);
     setState(() {
-      _nameController.text = imported.name;
+      _syncMetadataControllers(imported);
       _activeSectionId = imported.sections.isNotEmpty
           ? imported.sections.first.id
           : null;
@@ -570,11 +594,60 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    SkinSyncFormUi.badge(
-                      label: _form.version,
-                      background: CustomColors.offWhite,
-                      foreground: CustomColors.navy,
-                      borderColor: CustomColors.divider,
+                    Tooltip(
+                      message: 'Form Version Number (e.g. v1.0, v2.0)',
+                      child: SizedBox(
+                        width: 78,
+                        height: 32,
+                        child: TextField(
+                          controller: _versionController,
+                          textAlign: TextAlign.center,
+                          style: SkinSyncFormUi.textStyle(
+                            size: 12,
+                            weight: FontWeight.w600,
+                            color: CustomColors.navy,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: 'v1.0',
+                            hintStyle: SkinSyncFormUi.textStyle(
+                              size: 11.5,
+                              color: CustomColors.grey,
+                            ),
+                            isDense: true,
+                            filled: true,
+                            fillColor: CustomColors.offWhite,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 7,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(20),
+                              borderSide: const BorderSide(
+                                color: CustomColors.divider,
+                              ),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(20),
+                              borderSide: const BorderSide(
+                                color: CustomColors.divider,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(20),
+                              borderSide: const BorderSide(
+                                color: CustomColors.purple,
+                                width: 1.4,
+                              ),
+                            ),
+                          ),
+                          onChanged: (v) {
+                            _mutateForm(
+                              _form.copyWith(version: v),
+                              recordUndo: false,
+                            );
+                          },
+                        ),
+                      ),
                     ),
                     if (!isCompact) ...<Widget>[
                       const SizedBox(width: 6),
@@ -630,13 +703,15 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
                                           SkinSyncFormVersionHistoryDialog(
                                             form: _form,
                                             onRestoreVersion: (entry) {
-                                              _mutateForm(
-                                                _form.copyWith(
-                                                  sections:
-                                                      entry.sectionsSnapshot,
-                                                  version: entry.versionNumber,
-                                                ),
+                                              final restored = _form.copyWith(
+                                                sections:
+                                                    entry.sectionsSnapshot,
+                                                version: entry.versionNumber,
                                               );
+                                              _syncMetadataControllers(
+                                                restored,
+                                              );
+                                              _mutateForm(restored);
                                             },
                                           ),
                                     );
@@ -863,9 +938,7 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
                 allFields: _allFields,
                 allowGlobalSku: widget.config.allowGlobalSku,
                 onUpdateForm: (updated) {
-                  if (_nameController.text != updated.name) {
-                    _nameController.text = updated.name;
-                  }
+                  _syncMetadataControllers(updated);
                   _mutateForm(updated, recordUndo: false);
                 },
                 onUpdateSection: _updateSection,
@@ -1178,6 +1251,17 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: <Widget>[
+          _buildListingDetailsCard(),
+          const SizedBox(height: 16),
+          SkinSyncFormDocumentHeader(
+            formDefinition: _form,
+            formContext: _previewClinicBranding
+                ? _previewContext
+                : const FormContextHolder(),
+            showBuilderLockBadge: true,
+            builderBannerTrailing: _buildHeaderBrandingPreviewToggle(),
+          ),
+          const SizedBox(height: 18),
           ..._form.sections.asMap().entries.map(
             (entry) => _buildSectionCard(entry.key, entry.value),
           ),
@@ -1208,6 +1292,213 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
             ),
           ),
           const SizedBox(height: 32),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeaderBrandingPreviewToggle() {
+    Widget chip({required bool clinicMode, required String label}) {
+      final active = _previewClinicBranding == clinicMode;
+      return InkWell(
+        onTap: () => setState(() => _previewClinicBranding = clinicMode),
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: active ? CustomColors.purple : CustomColors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: active ? CustomColors.purple : CustomColors.divider,
+            ),
+          ),
+          child: Text(
+            label,
+            style: SkinSyncFormUi.textStyle(
+              size: 10.5,
+              weight: FontWeight.w600,
+              color: active ? CustomColors.white : CustomColors.navy,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        chip(clinicMode: true, label: 'Clinic Context'),
+        const SizedBox(width: 4),
+        chip(clinicMode: false, label: 'SkinSync Ai Fallback'),
+      ],
+    );
+  }
+
+  Widget _buildListingDetailsCard() {
+    return Container(
+      decoration: BoxDecoration(
+        color: CustomColors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: CustomColors.divider),
+        boxShadow: CustomColors.cardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          InkWell(
+            onTap: () => setState(
+              () => _showListingDetailsCard = !_showListingDetailsCard,
+            ),
+            borderRadius: BorderRadius.vertical(
+              top: const Radius.circular(14),
+              bottom: Radius.circular(_showListingDetailsCard ? 0 : 14),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+              child: Row(
+                children: <Widget>[
+                  const Icon(
+                    Icons.list_alt_rounded,
+                    size: 17,
+                    color: CustomColors.purple,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        Text(
+                          'Form Listing Details',
+                          style: SkinSyncFormUi.textStyle(
+                            size: 13.5,
+                            weight: FontWeight.w600,
+                          ),
+                        ),
+                        SkinSyncFormUi.badge(
+                          label: 'For Listings & Tables',
+                          background: CustomColors.offWhite,
+                          foreground: CustomColors.grey,
+                          borderColor: CustomColors.divider,
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    _showListingDetailsCard
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    size: 20,
+                    color: CustomColors.grey,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_showListingDetailsCard) ...<Widget>[
+            const Divider(height: 1, color: CustomColors.divider),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Expanded(
+                        flex: 3,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              'Form Name',
+                              style: SkinSyncFormUi.textStyle(
+                                size: 11.5,
+                                weight: FontWeight.w600,
+                                color: CustomColors.grey,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            TextField(
+                              controller: _nameController,
+                              style: SkinSyncFormUi.textStyle(size: 13),
+                              decoration: SkinSyncFormUi.inputDecoration(
+                                hintText:
+                                    'e.g. Neurotoxin Informed Consent',
+                              ),
+                              onChanged: (v) {
+                                _mutateForm(
+                                  _form.copyWith(name: v),
+                                  recordUndo: false,
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 1,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              'Version Number',
+                              style: SkinSyncFormUi.textStyle(
+                                size: 11.5,
+                                weight: FontWeight.w600,
+                                color: CustomColors.grey,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            TextField(
+                              controller: _versionController,
+                              style: SkinSyncFormUi.textStyle(size: 13),
+                              decoration: SkinSyncFormUi.inputDecoration(
+                                hintText: 'v1.0',
+                              ),
+                              onChanged: (v) {
+                                _mutateForm(
+                                  _form.copyWith(version: v),
+                                  recordUndo: false,
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Listing Description (Shown in form lists only — hidden inside the document)',
+                    style: SkinSyncFormUi.textStyle(
+                      size: 11.5,
+                      weight: FontWeight.w600,
+                      color: CustomColors.grey,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  TextField(
+                    controller: _descriptionController,
+                    maxLines: 2,
+                    style: SkinSyncFormUi.textStyle(size: 12.5),
+                    decoration: SkinSyncFormUi.inputDecoration(
+                      hintText:
+                          'Short internal summary for form tables, search, and selection modals...',
+                    ),
+                    onChanged: (v) {
+                      _mutateForm(
+                        _form.copyWith(description: v),
+                        recordUndo: false,
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

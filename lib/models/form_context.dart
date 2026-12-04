@@ -73,9 +73,11 @@ class FormContextHolder {
       'phone': ['phone_number', 'phoneNumber'],
       'date_of_birth': ['dob', 'dateOfBirth'],
       'dob': ['date_of_birth', 'dateOfBirth'],
-      'name': ['full_name', 'fullName', 'treatment_name'],
+      'name': ['full_name', 'fullName', 'treatment_name', 'clinic_name'],
       'full_name': ['name', 'fullName'],
       'treatment_name': ['name', 'treatmentName'],
+      'logo': ['logo_url', 'logoUrl', 'clinic_logo', 'clinic_image', 'image'],
+      'logo_url': ['logo', 'logoUrl', 'clinic_logo', 'clinic_image', 'image'],
     };
 
     for (final alias in aliases[remainingParts] ?? const <String>[]) {

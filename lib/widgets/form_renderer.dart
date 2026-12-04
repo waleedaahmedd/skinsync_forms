@@ -6,6 +6,7 @@ import '../engine/validation_engine.dart';
 import '../models/form_context.dart';
 import '../models/form_schema.dart';
 import '../models/form_submission.dart';
+import 'form_document_header.dart';
 import 'widgets_registry.dart';
 
 class SkinSyncFormRenderer extends StatefulWidget {
@@ -18,6 +19,7 @@ class SkinSyncFormRenderer extends StatefulWidget {
     this.shrinkWrap = false,
     this.physics,
     this.showHeader = true,
+    this.showListingDescription = false,
     this.onValuesChanged,
     this.onSubmit,
     this.onSubmissionResult,
@@ -33,6 +35,10 @@ class SkinSyncFormRenderer extends StatefulWidget {
   final bool shrinkWrap;
   final ScrollPhysics? physics;
   final bool showHeader;
+
+  /// Listing description is intended for form management tables/lists only and
+  /// is hidden inside rendered documents by default.
+  final bool showListingDescription;
   final ValueChanged<Map<String, dynamic>>? onValuesChanged;
   final ValueChanged<Map<String, dynamic>>? onSubmit;
 
@@ -263,13 +269,14 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
       padding: EdgeInsets.all(context.w(16)),
       children: [
         if (widget.showHeader) ...[
-          Text(
-            widget.formDefinition.name,
-            style: CustomFonts.serifNavy24w400,
+          SkinSyncFormDocumentHeader(
+            formDefinition: widget.formDefinition,
+            formContext: widget.formContext,
           ),
-          if (widget.formDefinition.description != null &&
+          if (widget.showListingDescription &&
+              widget.formDefinition.description != null &&
               widget.formDefinition.description!.trim().isNotEmpty) ...[
-            SizedBox(height: context.h(6)),
+            SizedBox(height: context.h(10)),
             Text(
               FormsBindingResolver.parseTemplateString(
                 widget.formDefinition.description!,
