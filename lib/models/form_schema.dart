@@ -1020,6 +1020,26 @@ enum PatientProfileKey {
     'Clinic: Written Media Withdrawal Contact',
     'Clinic',
   ),
+  clinicAcceptedPaymentMethods(
+    'clinic.accepted_payment_methods',
+    'Clinic: Accepted Payment Methods',
+    'Clinic',
+  ),
+  clinicBillingEmail(
+    'clinic.billing_email',
+    'Clinic: Billing & Refund Email',
+    'Clinic',
+  ),
+  clinicProcessingFeeEnabled(
+    'clinic.processing_fee_enabled',
+    'Clinic: Processing Fee Enabled Flag',
+    'Clinic',
+  ),
+  clinicProcessingFeeDisclosure(
+    'clinic.processing_fee_disclosure',
+    'Clinic: Optional Processing Fee Disclosure',
+    'Clinic',
+  ),
 
   // 5. Appointment Entity (appointment.*)
   appointmentId('appointment.id', 'Appointment: Unique ID', 'Appointment'),
@@ -1479,6 +1499,14 @@ enum PatientProfileKey {
         return 'Policy v1.0';
       case PatientProfileKey.clinicMediaWithdrawalContact:
         return 'privacy@skinsyncclinic.com | 450 N Bedford Dr, Suite 300, Beverly Hills, CA 90210';
+      case PatientProfileKey.clinicAcceptedPaymentMethods:
+        return 'credit and debit cards';
+      case PatientProfileKey.clinicBillingEmail:
+        return 'billing@skinsyncclinic.com';
+      case PatientProfileKey.clinicProcessingFeeEnabled:
+        return 'true';
+      case PatientProfileKey.clinicProcessingFeeDisclosure:
+        return 'A 2% processing fee applies to eligible credit card payments. When a fee applies, we will show the fee and the total before you approve payment.';
       case PatientProfileKey.appointmentId:
         return 'APT-2026-9876';
       case PatientProfileKey.appointmentKey:

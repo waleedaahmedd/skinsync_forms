@@ -15,9 +15,10 @@ Widget _wrapDesktop(Widget child) {
 
 void main() {
   group('SkinSync Forms Shared SDK End-to-End Flow', () {
-    test('Curated catalog, importer & contract validator cover all 8 form_templates/', () {
+    test('Curated catalog, importer & contract validator cover all 9 form_templates/', () {
       final files = <String>[
         '../form_templates/SS-018_Privacy_Notice_and_Communication_Preferences_v1.0.md',
+        '../form_templates/SS-020_Payment_Policy_Acknowledgment_v1.0.md',
         '../form_templates/SS-021_Clinic_Telemedicine_Consent_v1.0.md',
         '../form_templates/SS-022_Clinical_Photo_and_Video_Consent_v1.0.md',
         '../form_templates/SS-023_Patient_Photo_and_Media_Authorization_v1.0.md',
@@ -29,7 +30,7 @@ void main() {
 
       expect(FormWidgetLibraryCategory.values.length, 6);
       expect(FormWidgetLibraryCatalog.allWidgets.length, 30);
-      expect(FormWidgetLibraryCatalog.templateBindingKeys.length, 49);
+      expect(FormWidgetLibraryCatalog.templateBindingKeys.length, 53);
       expect(FormWidgetLibraryCatalog.templateBindingNamespaces.length, 5);
 
       final sampleCtx = FormsBindingRegistry.samplePreviewContext();
@@ -743,6 +744,137 @@ void main() {
         expect(String.fromCharCodes(authorizedPdf.take(5)), '%PDF-');
         expect(String.fromCharCodes(declinedPdf.take(5)), '%PDF-');
         expect(authorizedPdf.length, greaterThan(declinedPdf.length));
+      },
+    );
+
+    testWidgets(
+      'SS-020 Payment Policy Acknowledgment toggles optional processing fee, supports Agree vs Decline, and generates valid PDFs',
+      (tester) async {
+        final file = File(
+          '../form_templates/SS-020_Payment_Policy_Acknowledgment_v1.0.md',
+        );
+        expect(file.existsSync(), isTrue);
+
+        final parsed = FormSchemaJsonImporter.parse(file.readAsStringSync());
+        expect(parsed.globalSku, 'SS-020');
+        expect(parsed.version, 'v1.0');
+        expect(FormContractValidator.validate(parsed), isEmpty);
+
+        final roundtripped = FormDefinitionModel.fromJson(parsed.toJson());
+        expect(roundtripped.sections.length, parsed.sections.length);
+        expect(
+          roundtripped.sections.expand((s) => s.fields).length,
+          parsed.sections.expand((s) => s.fields).length,
+        );
+
+        final ctxFeeEnabled = FormWidgetLibraryCatalog.sampleFormContext();
+        final ctxFeeDisabled = ctxFeeEnabled.copyWith(
+          clinicData: <String, dynamic>{
+            ...ctxFeeEnabled.clinicData,
+            'processing_fee_enabled': 'false',
+          },
+        );
+
+        // 1. Processing fee enabled -> Processing fees paragraph is visible, agreement + blank typed name visible
+        await tester.pumpWidget(
+          _wrapDesktop(
+            Scaffold(
+              body: SingleChildScrollView(
+                child: SkinSyncFormRenderer(
+                  key: const ValueKey('ss020_fee_enabled'),
+                  formDefinition: roundtripped,
+                  formContext: ctxFeeEnabled,
+                  audienceRole: FormAudienceRole.patient,
+                  initialValues: const <String, dynamic>{
+                    'form.payment_policy_decision': 'Agree and book',
+                  },
+                  shrinkWrap: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Payment Policy Acknowledgment'), findsWidgets);
+        expect(find.text('Payment for services'), findsOneWidget);
+        expect(find.text('Processing fees'), findsOneWidget);
+        expect(find.text('Deposits and refunds'), findsOneWidget);
+        expect(find.text('Future policy changes'), findsOneWidget);
+        expect(find.textContaining('Type your full name'), findsOneWidget);
+
+        // 2. Selecting Decline and exit hides agreement checkbox and typed full name
+        final declineOption = find.text('Decline and exit');
+        await tester.ensureVisible(declineOption);
+        await tester.tap(declineOption);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Payment Policy Declined'), findsOneWidget);
+        expect(find.textContaining('Type your full name'), findsNothing);
+
+        // 3. Processing fee disabled -> Processing fees paragraph is omitted cleanly
+        await tester.pumpWidget(
+          _wrapDesktop(
+            Scaffold(
+              body: SingleChildScrollView(
+                child: SkinSyncFormRenderer(
+                  key: const ValueKey('ss020_fee_disabled'),
+                  formDefinition: roundtripped,
+                  formContext: ctxFeeDisabled,
+                  audienceRole: FormAudienceRole.patient,
+                  initialValues: const <String, dynamic>{
+                    'form.payment_policy_decision': 'Agree and book',
+                  },
+                  shrinkWrap: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Payment for services'), findsOneWidget);
+        expect(find.text('Processing fees'), findsNothing);
+        expect(find.text('Deposits and refunds'), findsOneWidget);
+
+        // 4. PDF generation for agreed (with fee) vs declined (fee disabled)
+        final agreedPdf = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: roundtripped,
+          submission: FormSubmissionModel(
+            templateId: 20,
+            templateVersion: roundtripped.version,
+            status: FormSubmissionStatus.signed,
+            submittedByRole: FormAudienceRole.patient,
+            responses: const <String, dynamic>{
+              'form.payment_policy_decision': 'Agree and book',
+              'form.payment_policy_agreement': <String>[
+                'I have read and agree to the payment policy for {{clinic.name}}.',
+              ],
+              'form.typed_full_name': 'Sarah Johnson',
+            },
+          ),
+          formContext: ctxFeeEnabled,
+          audienceRole: FormAudienceRole.patient,
+        );
+
+        final declinedPdf = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: roundtripped,
+          submission: FormSubmissionModel(
+            templateId: 20,
+            templateVersion: roundtripped.version,
+            status: FormSubmissionStatus.submitted,
+            submittedByRole: FormAudienceRole.patient,
+            responses: const <String, dynamic>{
+              'form.payment_policy_decision': 'Decline and exit',
+            },
+          ),
+          formContext: ctxFeeDisabled,
+          audienceRole: FormAudienceRole.patient,
+        );
+
+        expect(String.fromCharCodes(agreedPdf.take(5)), '%PDF-');
+        expect(String.fromCharCodes(declinedPdf.take(5)), '%PDF-');
+        expect(agreedPdf.length, greaterThan(declinedPdf.length));
       },
     );
   });

@@ -313,6 +313,35 @@ class FormWidgetLibraryCatalog {
           sampleValue:
               'privacy@skinsyncclinic.com | 450 N Bedford Dr, Suite 300, Beverly Hills, CA 90210',
         ),
+        FormTemplateBindingKey(
+          key: 'clinic.accepted_payment_methods',
+          label: 'Clinic Accepted Payment Methods',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue: 'credit and debit cards',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.billing_email',
+          label: 'Clinic Billing Email',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue: 'billing@skinsyncclinic.com',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.processing_fee_enabled',
+          label: 'Clinic Processing Fee Enabled',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue: 'true',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.processing_fee_disclosure',
+          label: 'Clinic Processing Fee Disclosure',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue:
+              'A 2% processing fee applies to eligible credit card payments. When a fee applies, we will show the fee and the total before you approve payment.',
+        ),
 
         // Provider Data
         FormTemplateBindingKey(
@@ -632,6 +661,11 @@ class FormWidgetLibraryCatalog {
         'policy_version': 'Policy v2.1',
         'media_withdrawal_contact':
             'privacy@skinsyncclinic.com | 450 N Bedford Dr, Suite 300, Beverly Hills, CA 90210',
+        'accepted_payment_methods': 'credit and debit cards',
+        'billing_email': 'billing@skinsyncclinic.com',
+        'processing_fee_enabled': 'true',
+        'processing_fee_disclosure':
+            'A 2% processing fee applies to eligible credit card payments. When a fee applies, we will show the fee and the total before you approve payment.',
       },
       providerData: <String, dynamic>{
         'name': 'Dr. Elena Rostova, MD',
