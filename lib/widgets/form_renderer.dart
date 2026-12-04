@@ -5,6 +5,7 @@ import '../engine/permission_resolver.dart';
 import '../engine/validation_engine.dart';
 import '../models/form_context.dart';
 import '../models/form_schema.dart';
+import '../models/form_submission.dart';
 import 'widgets_registry.dart';
 
 class SkinSyncFormRenderer extends StatefulWidget {
@@ -19,6 +20,7 @@ class SkinSyncFormRenderer extends StatefulWidget {
     this.showHeader = true,
     this.onValuesChanged,
     this.onSubmit,
+    this.onSubmissionResult,
     this.submitLabel = 'Submit Form',
     super.key,
   });
@@ -33,6 +35,10 @@ class SkinSyncFormRenderer extends StatefulWidget {
   final bool showHeader;
   final ValueChanged<Map<String, dynamic>>? onValuesChanged;
   final ValueChanged<Map<String, dynamic>>? onSubmit;
+
+  /// Rich callback emitting a full [FormSubmissionResult] containing answers,
+  /// extracted signatures/initials, resolved context snapshot, and PDF helper.
+  final ValueChanged<FormSubmissionResult>? onSubmissionResult;
   final String submitLabel;
 
   @override
@@ -154,10 +160,74 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
         ..addAll(newErrors);
     });
     if (newErrors.isEmpty) {
+      final result = buildSubmissionResult();
       widget.onSubmit?.call(Map<String, dynamic>.from(_formValues));
+      widget.onSubmissionResult?.call(result);
       return true;
     }
     return false;
+  }
+
+  /// Builds a structured [FormSubmissionResult] from current form values,
+  /// signatures, and resolved context bindings (also useful for live PDF export).
+  FormSubmissionResult buildSubmissionResult() {
+    final now = DateTime.now();
+    final extractedSignatures = <String, String>{};
+    final extractedInitials = <String, String>{};
+
+    for (final section in widget.formDefinition.sections) {
+      for (final field in section.fields) {
+        final key = field.effectiveFieldKey;
+        final raw = _formValues[key];
+        if (raw == null) continue;
+        final strVal = raw.toString().trim();
+        if (strVal.isEmpty) continue;
+        if (field.type == FormDynamicFieldType.signature) {
+          final roleKey = field.signerRole.value;
+          extractedSignatures[roleKey] = strVal;
+          extractedSignatures[key] = strVal;
+        } else if (field.type == FormDynamicFieldType.initials) {
+          extractedInitials[key] = strVal;
+        }
+      }
+    }
+
+    final snapshot = widget.formContext.toFlatStringMap();
+    final submittedByName =
+        (widget.audienceRole == FormAudienceRole.provider
+                ? widget.formContext.resolveValue('provider.name')
+                : widget.formContext.resolveValue('patient.full_name'))
+            ?.toString();
+
+    final submission = FormSubmissionModel(
+      submissionId: 'sub_${now.millisecondsSinceEpoch}',
+      templateId: widget.formDefinition.id,
+      templateVersionId: widget.formDefinition.versionId ?? 'ver_current',
+      templateVersion: widget.formDefinition.version,
+      status: extractedSignatures.isNotEmpty
+          ? FormSubmissionStatus.signed
+          : FormSubmissionStatus.submitted,
+      submittedByRole: widget.audienceRole,
+      submittedByName: submittedByName,
+      submittedAt: now,
+      responses: Map<String, dynamic>.from(_formValues),
+      signatures: extractedSignatures,
+      initials: extractedInitials,
+      auditMetadata: <String, dynamic>{
+        'template_sku': widget.formDefinition.globalSku,
+        'template_version': widget.formDefinition.version,
+        'submitted_role': widget.audienceRole.value,
+        'signed_at_iso': now.toUtc().toIso8601String(),
+        'resolved_context_snapshot': snapshot,
+      },
+    );
+
+    return FormSubmissionResult(
+      formDefinition: widget.formDefinition,
+      submission: submission,
+      formContext: widget.formContext,
+      resolvedContextSnapshot: snapshot,
+    );
   }
 
   @override
@@ -302,7 +372,8 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
             ),
           );
         }),
-        if (!widget.isReadOnly && widget.onSubmit != null) ...[
+        if (!widget.isReadOnly &&
+            (widget.onSubmit != null || widget.onSubmissionResult != null)) ...[
           SizedBox(height: context.h(8)),
           CustomButton(
             text: widget.submitLabel,

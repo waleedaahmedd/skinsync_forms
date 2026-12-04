@@ -772,3 +772,15 @@ class MedSpaPdfGenerator {
     return pdf.save();
   }
 }
+
+/// Convenience PDF export helper on [FormSubmissionResult].
+extension FormSubmissionResultPdfExtension on FormSubmissionResult {
+  /// Generates the signed A4 MedSpa PDF bytes for this submission result.
+  Future<Uint8List> generatePdfBytes() {
+    return MedSpaPdfGenerator.generateFormPdf(
+      formDefinition: formDefinition,
+      submission: submission,
+      formContext: formContext,
+    );
+  }
+}

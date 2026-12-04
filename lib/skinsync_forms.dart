@@ -9,18 +9,25 @@ export 'models/form_schema.dart';
 export 'models/form_context.dart';
 export 'models/form_submission.dart';
 
-// Bindings & Registry
+// Curated Widget Catalog & Bindings
+export 'catalog/form_widget_catalog.dart';
 export 'bindings/binding_registry.dart';
 export 'bindings/binding_resolver.dart';
 
-// Engines & Resolvers
+// Engines, Validators & Resolvers
 export 'engine/validation_engine.dart';
 export 'engine/conditional_logic_engine.dart';
 export 'engine/permission_resolver.dart';
+export 'engine/form_contract_validator.dart';
 
-// Widgets & Renderers
+// Widgets: Builder, Renderer, Preview, Signed PDF Viewer & Dialogs
+export 'widgets/form_ui_tokens.dart';
 export 'widgets/form_renderer.dart';
 export 'widgets/form_builder.dart';
+export 'widgets/form_builder_inspector.dart';
+export 'widgets/form_preview_view.dart';
+export 'widgets/signed_pdf_viewer.dart';
+export 'widgets/form_contract_dialogs.dart';
 export 'widgets/widgets_registry.dart';
 
 // PDF Engine

@@ -1,471 +1,1077 @@
-import 'package:skinsync_ui_kit/skinsync_ui_kit.dart';
-import '../models/form_schema.dart';
+import 'dart:typed_data';
 
+import 'package:skinsync_ui_kit/skinsync_ui_kit.dart';
+import '../catalog/form_widget_catalog.dart';
+import '../engine/form_contract_validator.dart';
+import '../models/form_context.dart';
+import '../models/form_schema.dart';
+import '../models/form_submission.dart';
+import 'form_builder_inspector.dart';
+import 'form_contract_dialogs.dart';
+import 'form_preview_view.dart';
+import 'form_ui_tokens.dart';
+import 'signed_pdf_viewer.dart';
+import 'widgets_registry.dart';
+
+/// Workspace tabs inside [SkinSyncFormBuilder].
+enum FormBuilderViewMode { builder, appPreview, pdfPreview }
+
+/// Host-app configuration for [SkinSyncFormBuilder] allowing both
+/// `skinsync_admin` (Super Admin Portal) and `skinsync_clinic` (Clinic Portal)
+/// to customize capabilities without duplicating any builder UI or logic.
+class FormBuilderConfig {
+  const FormBuilderConfig({
+    this.allowGlobalSku = true,
+    this.allowJsonImportExport = true,
+    this.allowVersionHistory = true,
+    this.showBackButton = true,
+    this.isSaving = false,
+    this.saveDraftLabel = 'Save Draft',
+    this.publishLabel = 'Publish',
+    this.headerMetadataSlot,
+    this.onBack,
+    this.onPickJsonFile,
+    this.onDownloadPdf,
+    this.onSharePdf,
+    this.previewContext,
+    this.initialViewMode = FormBuilderViewMode.builder,
+  });
+
+  /// Preset for SkinSync Admin Portal (full global SKU, JSON import/export, categories).
+  factory FormBuilderConfig.admin({
+    bool isSaving = false,
+    Widget? headerMetadataSlot,
+    VoidCallback? onBack,
+    Future<String?> Function()? onPickJsonFile,
+    ValueChanged<Uint8List>? onDownloadPdf,
+    ValueChanged<Uint8List>? onSharePdf,
+    FormContextHolder? previewContext,
+  }) {
+    return FormBuilderConfig(
+      allowGlobalSku: true,
+      allowJsonImportExport: true,
+      allowVersionHistory: true,
+      showBackButton: true,
+      isSaving: isSaving,
+      headerMetadataSlot: headerMetadataSlot,
+      onBack: onBack,
+      onPickJsonFile: onPickJsonFile,
+      onDownloadPdf: onDownloadPdf,
+      onSharePdf: onSharePdf,
+      previewContext: previewContext,
+    );
+  }
+
+  /// Preset for SkinSync Clinic Portal (hides global platform SKU while keeping
+  /// full drag-and-drop editing, curated key bindings, live App Preview & PDF).
+  factory FormBuilderConfig.clinic({
+    bool isSaving = false,
+    Widget? headerMetadataSlot,
+    VoidCallback? onBack,
+    Future<String?> Function()? onPickJsonFile,
+    ValueChanged<Uint8List>? onDownloadPdf,
+    ValueChanged<Uint8List>? onSharePdf,
+    FormContextHolder? previewContext,
+  }) {
+    return FormBuilderConfig(
+      allowGlobalSku: false,
+      allowJsonImportExport: true,
+      allowVersionHistory: true,
+      showBackButton: true,
+      isSaving: isSaving,
+      saveDraftLabel: 'Save Clinic Draft',
+      publishLabel: 'Publish to Clinic',
+      headerMetadataSlot: headerMetadataSlot,
+      onBack: onBack,
+      onPickJsonFile: onPickJsonFile,
+      onDownloadPdf: onDownloadPdf,
+      onSharePdf: onSharePdf,
+      previewContext: previewContext,
+    );
+  }
+
+  final bool allowGlobalSku;
+  final bool allowJsonImportExport;
+  final bool allowVersionHistory;
+  final bool showBackButton;
+  final bool isSaving;
+  final String saveDraftLabel;
+  final String publishLabel;
+
+  /// Optional host widget injected into the top toolbar (e.g., Admin Portal's
+  /// Primary Category & Sub-Category dropdowns).
+  final Widget? headerMetadataSlot;
+  final VoidCallback? onBack;
+
+  /// Optional host file picker hook returning raw `.json` / `.md` file contents.
+  final Future<String?> Function()? onPickJsonFile;
+  final ValueChanged<Uint8List>? onDownloadPdf;
+  final ValueChanged<Uint8List>? onSharePdf;
+  final FormContextHolder? previewContext;
+  final FormBuilderViewMode initialViewMode;
+}
+
+/// Complete, zero-networking SkinSync Form Builder Workspace shared by
+/// `skinsync_admin` and `skinsync_clinic`.
+///
+/// Includes:
+/// - **Builder Mode**: Curated 6-category / 29-widget palette, drag-and-drop
+///   WYSIWYG canvas, curated 21 key-binding inspector, `{{token}}` inserter,
+///   conditional logic builder, undo/redo history, JSON import/export & contract check.
+/// - **App Preview Mode**: Embedded [SkinSyncFormPreview] showing exact mobile UX
+///   with live signing & validation.
+/// - **PDF Output Mode**: Embedded [SkinSyncSignedPdfViewer] rendering the live
+///   A4 signed document PDF.
 class SkinSyncFormBuilder extends StatefulWidget {
   const SkinSyncFormBuilder({
     required this.initialDefinition,
     required this.onSaveDraft,
     required this.onPublish,
+    this.onChanged,
+    this.config = const FormBuilderConfig(),
     super.key,
   });
 
   final FormDefinitionModel initialDefinition;
   final ValueChanged<FormDefinitionModel> onSaveDraft;
   final ValueChanged<FormDefinitionModel> onPublish;
+  final ValueChanged<FormDefinitionModel>? onChanged;
+  final FormBuilderConfig config;
 
   @override
   State<SkinSyncFormBuilder> createState() => _SkinSyncFormBuilderState();
 }
 
 class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
-  late FormDefinitionModel _currentDefinition;
-  int _selectedSectionIndex = 0;
-  int? _selectedFieldIndex;
-  String _paletteQuery = '';
+  late FormDefinitionModel _form;
+  late TextEditingController _nameController;
+  final TextEditingController _searchController = TextEditingController();
+
+  late FormBuilderViewMode _viewMode;
+  String? _activeSectionId;
+  String? _selectedFieldId;
+  String _searchQuery = '';
+  bool _hasUnsavedChanges = false;
+
+  final Set<FormWidgetLibraryCategory> _expandedCategories =
+      <FormWidgetLibraryCategory>{...FormWidgetLibraryCategory.values};
+  final List<FormDefinitionModel> _undoStack = <FormDefinitionModel>[];
+  final List<FormDefinitionModel> _redoStack = <FormDefinitionModel>[];
+  final Map<String, dynamic> _previewAnswers = <String, dynamic>{};
+
+  FormContextHolder get _previewContext =>
+      widget.config.previewContext ??
+      FormWidgetLibraryCatalog.sampleFormContext();
 
   @override
   void initState() {
     super.initState();
-    _currentDefinition = widget.initialDefinition;
+    _viewMode = widget.config.initialViewMode;
+    _form = _ensureStarterSection(widget.initialDefinition);
+    _nameController = TextEditingController(text: _form.name);
+    _activeSectionId = _form.sections.isNotEmpty
+        ? _form.sections.first.id
+        : null;
+    _seedPreviewAnswers();
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  FormDefinitionModel _ensureStarterSection(FormDefinitionModel def) {
+    if (def.sections.isNotEmpty) return def;
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    final starterSection = FormSectionModel(
+      id: 'sec_$ts',
+      title: 'Clinic & Patient Identity',
+      description: 'Auto-bound identity fields for this document.',
+      order: 1,
+      fields: <FormDynamicFieldModel>[
+        FormWidgetLibraryCatalog.allWidgets
+            .firstWhere((w) => w.id == 'clinic_name')
+            .createField(
+              uniqueId: 'field_${ts}_1',
+              order: 1,
+              existingFieldKeys: <String>{},
+            ),
+        FormWidgetLibraryCatalog.allWidgets
+            .firstWhere((w) => w.id == 'patient_full_name')
+            .createField(
+              uniqueId: 'field_${ts}_2',
+              order: 2,
+              existingFieldKeys: <String>{'clinic.name'},
+            ),
+      ],
+    );
+    return def.copyWith(sections: <FormSectionModel>[starterSection]);
+  }
+
+  void _seedPreviewAnswers() {
+    for (final sec in _form.sections) {
+      for (final f in sec.fields) {
+        final mapping = f.profileMapping ?? f.dataBinding?.entityKey;
+        if (mapping != null && mapping.isNotEmpty) {
+          final sample = FormWidgetLibraryCatalog.sampleValueForKey(mapping);
+          if (sample != null) {
+            _previewAnswers[f.id] = sample;
+            _previewAnswers[f.effectiveFieldKey] = sample;
+          }
+        }
+      }
+    }
+  }
+
+  List<FormDynamicFieldModel> get _allFields => _form.sections
+      .expand((sec) => sec.fields)
+      .toList(growable: false);
+
+  Set<String> get _existingFieldKeys => _allFields
+      .map((f) => f.effectiveFieldKey.toLowerCase())
+      .toSet();
+
+  FormSectionModel? get _activeSection {
+    if (_form.sections.isEmpty) return null;
+    return _form.sections.firstWhere(
+      (s) => s.id == _activeSectionId,
+      orElse: () => _form.sections.first,
+    );
+  }
+
+  FormDynamicFieldModel? get _selectedField {
+    if (_selectedFieldId == null) return null;
+    for (final sec in _form.sections) {
+      for (final f in sec.fields) {
+        if (f.id == _selectedFieldId) return f;
+      }
+    }
+    return null;
+  }
+
+  void _mutateForm(
+    FormDefinitionModel next, {
+    bool recordUndo = true,
+  }) {
+    if (recordUndo) {
+      _undoStack.add(_form);
+      if (_undoStack.length > 35) _undoStack.removeAt(0);
+      _redoStack.clear();
+    }
+    setState(() {
+      _form = _reindex(next);
+      _hasUnsavedChanges = true;
+    });
+    _seedPreviewAnswers();
+    widget.onChanged?.call(_form);
+  }
+
+  FormDefinitionModel _reindex(FormDefinitionModel def) {
+    final reindexedSections = def.sections.asMap().entries.map((entry) {
+      final sec = entry.value;
+      final reindexedFields = sec.fields.asMap().entries.map((fe) {
+        return fe.value.copyWith(order: fe.key + 1);
+      }).toList();
+      return sec.copyWith(order: entry.key + 1, fields: reindexedFields);
+    }).toList();
+    return def.copyWith(sections: reindexedSections);
+  }
+
+  void _undo() {
+    if (_undoStack.isEmpty) return;
+    _redoStack.add(_form);
+    final prev = _undoStack.removeLast();
+    setState(() {
+      _form = prev;
+      _nameController.text = prev.name;
+      _hasUnsavedChanges = true;
+    });
+    widget.onChanged?.call(_form);
+  }
+
+  void _redo() {
+    if (_redoStack.isEmpty) return;
+    _undoStack.add(_form);
+    final next = _redoStack.removeLast();
+    setState(() {
+      _form = next;
+      _nameController.text = next.name;
+      _hasUnsavedChanges = true;
+    });
+    widget.onChanged?.call(_form);
   }
 
   void _addSection() {
+    final ts = DateTime.now().millisecondsSinceEpoch;
     final newSec = FormSectionModel(
-      id: 'sec_${DateTime.now().millisecondsSinceEpoch}',
-      title: 'New Section ${_currentDefinition.sections.length + 1}',
-      order: _currentDefinition.sections.length + 1,
+      id: 'sec_$ts',
+      title: 'Section ${_form.sections.length + 1}',
+      order: _form.sections.length + 1,
+    );
+    _mutateForm(
+      _form.copyWith(
+        sections: <FormSectionModel>[..._form.sections, newSec],
+      ),
     );
     setState(() {
-      _currentDefinition = _currentDefinition.copyWith(
-        sections: [..._currentDefinition.sections, newSec],
-      );
-      _selectedSectionIndex = _currentDefinition.sections.length - 1;
-      _selectedFieldIndex = null;
+      _activeSectionId = newSec.id;
+      _selectedFieldId = null;
     });
   }
 
-  void _addField(FormDynamicFieldType type) {
-    if (_currentDefinition.sections.isEmpty) {
+  void _addBlueprint(
+    FormWidgetBlueprint blueprint, {
+    String? targetSectionId,
+  }) {
+    if (blueprint.sectionAction != null) {
+      _addSection();
+      return;
+    }
+
+    if (_form.sections.isEmpty) {
       _addSection();
     }
-    final sec = _currentDefinition.sections[_selectedSectionIndex];
-    final newField = FormDynamicFieldModel(
-      id: 'field_${DateTime.now().millisecondsSinceEpoch}',
-      label: type.label,
-      type: type,
-      fieldKey: FormDynamicFieldModel.generateStableKey(
-        type.label,
-        fallbackSuffix: 'field_${sec.fields.length + 1}',
-      ),
-      isRequired: type == FormDynamicFieldType.attestationCheckboxes,
-      isReadOnly: type == FormDynamicFieldType.paymentAuthorizationSummary,
-      options: type == FormDynamicFieldType.attestationCheckboxes
-          ? const <String>[
-              'I have reviewed the summary details and applicable terms.',
-              'I confirm my authorization as described above.',
-            ]
-          : const <String>[],
-      paymentAuthConfig: type == FormDynamicFieldType.paymentAuthorizationSummary
-          ? const PaymentAuthorizationConfig()
-          : null,
-      policyConfig: type == FormDynamicFieldType.policyDisclosureBlock
-          ? const PolicyDisclosureConfig()
-          : null,
-      attestationConfig: type == FormDynamicFieldType.attestationCheckboxes
-          ? const AttestationCheckboxesConfig()
-          : null,
-      order: sec.fields.length + 1,
+
+    final secId = targetSectionId ?? _activeSection?.id ?? _form.sections.first.id;
+    final secIdx = _form.sections.indexWhere((s) => s.id == secId);
+    if (secIdx == -1) return;
+
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    final newField = blueprint.createField(
+      uniqueId: 'field_$ts',
+      order: _form.sections[secIdx].fields.length + 1,
+      existingFieldKeys: _existingFieldKeys,
     );
 
-    final updatedFields = [...sec.fields, newField];
-    final updatedSections = List<FormSectionModel>.from(
-      _currentDefinition.sections,
+    final updatedSections = List<FormSectionModel>.from(_form.sections);
+    final targetSec = updatedSections[secIdx];
+    updatedSections[secIdx] = targetSec.copyWith(
+      fields: <FormDynamicFieldModel>[...targetSec.fields, newField],
     );
-    updatedSections[_selectedSectionIndex] = sec.copyWith(fields: updatedFields);
 
+    _mutateForm(_form.copyWith(sections: updatedSections));
     setState(() {
-      _currentDefinition = _currentDefinition.copyWith(sections: updatedSections);
-      _selectedFieldIndex = updatedFields.length - 1;
+      _activeSectionId = secId;
+      _selectedFieldId = newField.id;
     });
   }
 
-  void _removeField(int secIndex, int fieldIndex) {
-    final sec = _currentDefinition.sections[secIndex];
-    final updatedFields = List<FormDynamicFieldModel>.from(sec.fields)
-      ..removeAt(fieldIndex);
-    final updatedSections = List<FormSectionModel>.from(
-      _currentDefinition.sections,
-    );
-    updatedSections[secIndex] = sec.copyWith(fields: updatedFields);
+  void _updateSection(FormSectionModel updated) {
+    final sections = _form.sections
+        .map((s) => s.id == updated.id ? updated : s)
+        .toList();
+    _mutateForm(_form.copyWith(sections: sections), recordUndo: false);
+  }
 
+  void _moveSection(int index, int delta) {
+    final target = index + delta;
+    if (target < 0 || target >= _form.sections.length) return;
+    final list = List<FormSectionModel>.from(_form.sections);
+    final item = list.removeAt(index);
+    list.insert(target, item);
+    _mutateForm(_form.copyWith(sections: list));
+  }
+
+  void _deleteSection(String sectionId) {
+    if (_form.sections.length <= 1) return;
+    final list = _form.sections.where((s) => s.id != sectionId).toList();
+    _mutateForm(_form.copyWith(sections: list));
     setState(() {
-      _currentDefinition = _currentDefinition.copyWith(sections: updatedSections);
-      if (_selectedSectionIndex == secIndex && _selectedFieldIndex == fieldIndex) {
-        _selectedFieldIndex = null;
-      } else if (_selectedSectionIndex == secIndex &&
-          _selectedFieldIndex != null &&
-          _selectedFieldIndex! > fieldIndex) {
-        _selectedFieldIndex = _selectedFieldIndex! - 1;
+      if (_activeSectionId == sectionId) {
+        _activeSectionId = list.first.id;
+        _selectedFieldId = null;
       }
     });
   }
 
-  void _updateSelectedField(FormDynamicFieldModel updatedField) {
-    if (_selectedFieldIndex == null ||
-        _selectedSectionIndex >= _currentDefinition.sections.length) {
-      return;
+  void _updateField(FormDynamicFieldModel updated) {
+    final sections = _form.sections.map((sec) {
+      if (!sec.fields.any((f) => f.id == updated.id)) return sec;
+      return sec.copyWith(
+        fields: sec.fields
+            .map((f) => f.id == updated.id ? updated : f)
+            .toList(),
+      );
+    }).toList();
+    _mutateForm(_form.copyWith(sections: sections), recordUndo: false);
+  }
+
+  void _moveField(String sectionId, int index, int delta) {
+    final secIdx = _form.sections.indexWhere((s) => s.id == sectionId);
+    if (secIdx == -1) return;
+    final fields = List<FormDynamicFieldModel>.from(_form.sections[secIdx].fields);
+    final target = index + delta;
+    if (target < 0 || target >= fields.length) return;
+    final item = fields.removeAt(index);
+    fields.insert(target, item);
+    final sections = List<FormSectionModel>.from(_form.sections);
+    sections[secIdx] = sections[secIdx].copyWith(fields: fields);
+    _mutateForm(_form.copyWith(sections: sections));
+  }
+
+  void _duplicateField(String sectionId, FormDynamicFieldModel field) {
+    final secIdx = _form.sections.indexWhere((s) => s.id == sectionId);
+    if (secIdx == -1) return;
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    final keys = _existingFieldKeys;
+    var candidateKey = '${field.effectiveFieldKey}_copy';
+    var counter = 2;
+    while (keys.contains(candidateKey.toLowerCase())) {
+      candidateKey = '${field.effectiveFieldKey}_copy_$counter';
+      counter++;
     }
-    final sec = _currentDefinition.sections[_selectedSectionIndex];
-    if (_selectedFieldIndex! >= sec.fields.length) return;
-
-    final updatedFields = List<FormDynamicFieldModel>.from(sec.fields);
-    updatedFields[_selectedFieldIndex!] = updatedField;
-    final updatedSections = List<FormSectionModel>.from(
-      _currentDefinition.sections,
+    final clone = field.copyWith(
+      id: 'field_$ts',
+      label: '${field.label} (Copy)',
+      fieldKey: candidateKey,
     );
-    updatedSections[_selectedSectionIndex] = sec.copyWith(fields: updatedFields);
+    final fields = List<FormDynamicFieldModel>.from(_form.sections[secIdx].fields)
+      ..add(clone);
+    final sections = List<FormSectionModel>.from(_form.sections);
+    sections[secIdx] = sections[secIdx].copyWith(fields: fields);
+    _mutateForm(_form.copyWith(sections: sections));
+    setState(() => _selectedFieldId = clone.id);
+  }
 
+  void _deleteField(String sectionId, String fieldId) {
+    final secIdx = _form.sections.indexWhere((s) => s.id == sectionId);
+    if (secIdx == -1) return;
+    final fields = _form.sections[secIdx].fields
+        .where((f) => f.id != fieldId)
+        .toList();
+    final sections = List<FormSectionModel>.from(_form.sections);
+    sections[secIdx] = sections[secIdx].copyWith(fields: fields);
+    _mutateForm(_form.copyWith(sections: sections));
+    if (_selectedFieldId == fieldId) {
+      setState(() => _selectedFieldId = null);
+    }
+  }
+
+  void _applyImportedForm(FormDefinitionModel imported) {
+    _mutateForm(imported);
     setState(() {
-      _currentDefinition = _currentDefinition.copyWith(sections: updatedSections);
+      _nameController.text = imported.name;
+      _activeSectionId = imported.sections.isNotEmpty
+          ? imported.sections.first.id
+          : null;
+      _selectedFieldId = null;
     });
   }
 
-  FormDynamicFieldModel? get _selectedField {
-    if (_selectedFieldIndex == null ||
-        _selectedSectionIndex >= _currentDefinition.sections.length) {
-      return null;
+  void _handlePublishTap() {
+    final issues = FormContractValidator.validate(_form);
+    if (issues.isNotEmpty) {
+      showDialog<void>(
+        context: context,
+        builder: (_) => SkinSyncFormContractDialog(
+          form: _form,
+          onImportForm: _applyImportedForm,
+          onPickJsonFile: widget.config.onPickJsonFile,
+        ),
+      );
+      return;
     }
-    final fields = _currentDefinition.sections[_selectedSectionIndex].fields;
-    if (_selectedFieldIndex! >= fields.length) return null;
-    return fields[_selectedFieldIndex!];
+    setState(() => _hasUnsavedChanges = false);
+    widget.onPublish(_form.copyWith(status: FormStatus.published));
+  }
+
+  void _handleSaveDraftTap() {
+    setState(() => _hasUnsavedChanges = false);
+    widget.onSaveDraft(_form);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: CustomColors.ivory,
-      appBar: CustomAppBar(
-        title: _currentDefinition.name,
-        actions: [
-          CustomButton(
-            text: 'Save Draft',
-            width: context.w(120).clamp(108.0, 150.0).toDouble(),
-            height: context.h(40).clamp(36.0, 48.0).toDouble(),
-            borderRadius: context.r(10),
-            isBorder: true,
-            borderColor: CustomColors.navy.withValues(alpha: 0.25),
-            textColor: CustomColors.navy,
-            showShadow: false,
-            onPressed: () => widget.onSaveDraft(_currentDefinition),
+      backgroundColor: SkinSyncFormUi.surfaceBg,
+      appBar: _buildAppBar(),
+      body: switch (_viewMode) {
+        FormBuilderViewMode.builder => _buildBuilderWorkspace(),
+        FormBuilderViewMode.appPreview => SkinSyncFormPreview(
+          formDefinition: _form,
+          formContext: _previewContext,
+          initialValues: _previewAnswers,
+          showHeaderBar: false,
+          onDownloadPdf: widget.config.onDownloadPdf,
+          onSharePdf: widget.config.onSharePdf,
+        ),
+        FormBuilderViewMode.pdfPreview => SkinSyncSignedPdfViewer(
+          formDefinition: _form,
+          submission: FormSubmissionModel(
+            submissionId: 'draft_pdf_${_form.id}',
+            templateId: _form.id,
+            templateVersion: _form.version,
+            status: FormSubmissionStatus.signed,
+            submittedAt: DateTime.now(),
+            responses: Map<String, dynamic>.from(_previewAnswers),
           ),
-          SizedBox(width: context.w(8)),
-          CustomButton(
-            text: 'Publish',
-            width: context.w(110).clamp(96.0, 140.0).toDouble(),
-            height: context.h(40).clamp(36.0, 48.0).toDouble(),
-            borderRadius: context.r(10),
-            backgroundColor: CustomColors.purple,
-            showShadow: false,
-            onPressed: () => widget.onPublish(_currentDefinition),
-          ),
-        ],
-      ),
-      body: context.isMobile
-          ? _buildMobileLayout(context)
-          : _buildDesktopLayout(context),
+          formContext: _previewContext,
+          subtitle: 'Live A4 MedSpa PDF generated directly from current builder schema',
+          onDownload: widget.config.onDownloadPdf,
+          onShare: widget.config.onSharePdf,
+        ),
+      },
     );
   }
 
-  Widget _buildDesktopLayout(BuildContext context) {
-    return Row(
-      children: [
-        SizedBox(width: context.w(260), child: _buildPalette(context)),
-        const VerticalDivider(width: 1, color: CustomColors.divider),
-        Expanded(child: _buildCanvas(context)),
-        const VerticalDivider(width: 1, color: CustomColors.divider),
-        SizedBox(width: context.w(300), child: _buildInspector(context)),
-      ],
-    );
-  }
-
-  Widget _buildMobileLayout(BuildContext context) {
-    return DefaultTabController(
-      length: 3,
-      child: Column(
-        children: [
-          Container(
-            color: CustomColors.white,
-            child: const TabBar(
-              indicatorColor: CustomColors.purple,
-              labelColor: CustomColors.purple,
-              unselectedLabelColor: CustomColors.grey,
-              tabs: [
-                Tab(text: 'Palette'),
-                Tab(text: 'Canvas'),
-                Tab(text: 'Inspector'),
-              ],
+  PreferredSizeWidget _buildAppBar() {
+    final cfg = widget.config;
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(60),
+      child: Material(
+        color: CustomColors.white,
+        elevation: 0.8,
+        child: SafeArea(
+          bottom: false,
+          child: Container(
+            height: 60,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: CustomColors.divider)),
             ),
-          ),
-          Expanded(
-            child: TabBarView(
-              children: [
-                _buildPalette(context),
-                _buildCanvas(context),
-                _buildInspector(context),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPalette(BuildContext context) {
-    final paletteGroups = <String, List<FormDynamicFieldType>>{
-      'Basic Fields': const [
-        FormDynamicFieldType.shortText,
-        FormDynamicFieldType.longText,
-        FormDynamicFieldType.number,
-        FormDynamicFieldType.email,
-        FormDynamicFieldType.phone,
-        FormDynamicFieldType.date,
-        FormDynamicFieldType.singleSelect,
-        FormDynamicFieldType.multiSelect,
-        FormDynamicFieldType.singleCheckbox,
-        FormDynamicFieldType.yesNo,
-      ],
-      'Consent & Signatures': const [
-        FormDynamicFieldType.legalClause,
-        FormDynamicFieldType.policyDisclosureBlock,
-        FormDynamicFieldType.attestationCheckboxes,
-        FormDynamicFieldType.initials,
-        FormDynamicFieldType.signature,
-      ],
-      'Clinical & Catalog': const [
-        FormDynamicFieldType.fitzpatrickScale,
-        FormDynamicFieldType.painComfortScale,
-        FormDynamicFieldType.treatmentCatalogSelector,
-        FormDynamicFieldType.treatmentAreaSelector,
-        FormDynamicFieldType.productInventorySelector,
-        FormDynamicFieldType.pricingFinancialField,
-        FormDynamicFieldType.paymentAuthorizationSummary,
-      ],
-      'Layout & Media': const [
-        FormDynamicFieldType.sectionHeading,
-        FormDynamicFieldType.instructionalText,
-        FormDynamicFieldType.alertBlock,
-        FormDynamicFieldType.fileUpload,
-        FormDynamicFieldType.divider,
-      ],
-    };
-
-    return Container(
-      color: CustomColors.white,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: EdgeInsets.all(context.w(12)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Widget Palette', style: CustomFonts.interDarkGrey16w600),
-                SizedBox(height: context.h(10)),
-                CustomSearchField(
-                  hintText: 'Search widgets...',
-                  onChanged: (val) =>
-                      setState(() => _paletteQuery = val.trim().toLowerCase()),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1, color: CustomColors.divider),
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.all(context.w(12)),
-              children: paletteGroups.entries.expand((group) {
-                final filtered = group.value
-                    .where(
-                      (t) =>
-                          _paletteQuery.isEmpty ||
-                          t.label.toLowerCase().contains(_paletteQuery),
-                    )
-                    .toList();
-                if (filtered.isEmpty) return const <Widget>[];
-                return <Widget>[
-                  Padding(
-                    padding: EdgeInsets.only(
-                      top: context.h(8),
-                      bottom: context.h(6),
-                    ),
-                    child: Text(
-                      group.key.toUpperCase(),
-                      style: CustomFonts.interGrey12w600,
-                    ),
-                  ),
-                  ...filtered.map(_paletteItem),
-                ];
-              }).toList(),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCanvas(BuildContext context) {
-    return Container(
-      color: CustomColors.ivory,
-      child: Column(
-        children: [
-          Container(
-            color: CustomColors.white,
-            padding: EdgeInsets.symmetric(
-              horizontal: context.w(16),
-              vertical: context.h(10),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Form Sections & Canvas',
-                    style: CustomFonts.interDarkGrey16w600,
-                  ),
-                ),
-                CustomButton(
-                  text: 'Add Section',
-                  width: context.w(140).clamp(132.0, 180.0).toDouble(),
-                  height: context.h(38).clamp(36.0, 46.0).toDouble(),
-                  borderRadius: context.r(10),
-                  backgroundColor: CustomColors.navy,
-                  icon: Icons.add_rounded,
-                  showShadow: false,
-                  onPressed: _addSection,
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1, color: CustomColors.divider),
-          Expanded(
-            child: _currentDefinition.sections.isEmpty
-                ? Center(
-                    child: Text(
-                      'No sections yet. Tap "Add Section" to begin.',
-                      style: CustomFonts.interGrey14w400,
-                    ),
-                  )
-                : ListView.builder(
-                    padding: EdgeInsets.all(context.w(16)),
-                    itemCount: _currentDefinition.sections.length,
-                    itemBuilder: (context, sIndex) {
-                      final sec = _currentDefinition.sections[sIndex];
-                      final isSelectedSec = sIndex == _selectedSectionIndex;
-                      return Container(
-                        margin: EdgeInsets.only(bottom: context.h(16)),
-                        padding: EdgeInsets.all(context.w(16)),
-                        decoration: BoxDecoration(
-                          color: CustomColors.white,
-                          borderRadius: BorderRadius.circular(context.r(14)),
-                          border: Border.all(
-                            color: isSelectedSec
-                                ? CustomColors.purple
-                                : CustomColors.divider,
-                            width: isSelectedSec ? 1.5 : 1,
-                          ),
-                          boxShadow: AppShadows.xs(context),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isCompact = constraints.maxWidth < 1080;
+                return Row(
+                  children: <Widget>[
+                    if (cfg.showBackButton)
+                      IconButton(
+                        tooltip: 'Back',
+                        onPressed:
+                            cfg.onBack ??
+                            () => Navigator.of(context).maybePop(),
+                        icon: const Icon(
+                          Icons.arrow_back_rounded,
+                          color: CustomColors.navy,
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    sec.title,
-                                    style: CustomFonts.interDarkGrey16w600,
+                      ),
+                    SizedBox(
+                      width: isCompact ? 170 : 250,
+                      child: TextField(
+                        controller: _nameController,
+                        style: SkinSyncFormUi.textStyle(
+                          size: 15.5,
+                          weight: FontWeight.w600,
+                        ),
+                        decoration: const InputDecoration(
+                          border: InputBorder.none,
+                          hintText:
+                              'Form Name (e.g. Clinic Telemedicine Consent)',
+                          isDense: true,
+                        ),
+                        onChanged: (v) {
+                          _mutateForm(
+                            _form.copyWith(name: v),
+                            recordUndo: false,
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    SkinSyncFormUi.badge(
+                      label: _form.version,
+                      background: CustomColors.offWhite,
+                      foreground: CustomColors.navy,
+                      borderColor: CustomColors.divider,
+                    ),
+                    if (!isCompact) ...<Widget>[
+                      const SizedBox(width: 6),
+                      SkinSyncFormUi.badge(
+                        label: _form.status == FormStatus.published
+                            ? 'PUBLISHED'
+                            : (_hasUnsavedChanges
+                                  ? 'DRAFT • UNSAVED'
+                                  : 'DRAFT'),
+                        background: _form.status == FormStatus.published
+                            ? CustomColors.lightGreen
+                            : CustomColors.lightPurple,
+                        foreground: _form.status == FormStatus.published
+                            ? CustomColors.green
+                            : CustomColors.purple,
+                      ),
+                    ],
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              if (_viewMode ==
+                                  FormBuilderViewMode.builder) ...<Widget>[
+                                IconButton(
+                                  tooltip: 'Undo',
+                                  onPressed: _undoStack.isEmpty ? null : _undo,
+                                  icon: const Icon(
+                                    Icons.undo_rounded,
+                                    size: 19,
                                   ),
                                 ),
-                                TextButton(
-                                  onPressed: () {
-                                    setState(() {
-                                      _selectedSectionIndex = sIndex;
-                                      _selectedFieldIndex = null;
-                                    });
-                                  },
-                                  child: Text(
-                                    isSelectedSec ? 'Active Section' : 'Select',
-                                    style: isSelectedSec
-                                        ? CustomFonts.interPurple14w600
-                                        : CustomFonts.interGrey13w500,
+                                IconButton(
+                                  tooltip: 'Redo',
+                                  onPressed: _redoStack.isEmpty ? null : _redo,
+                                  icon: const Icon(
+                                    Icons.redo_rounded,
+                                    size: 19,
                                   ),
                                 ),
                               ],
-                            ),
-                            const Divider(color: CustomColors.divider),
-                            if (sec.fields.isEmpty)
-                              Padding(
-                                padding: EdgeInsets.all(context.w(12)),
-                                child: Text(
-                                  'Empty section. Tap widgets from the palette to add fields.',
-                                  style: CustomFonts.interGrey13w400,
+                              if (cfg.allowVersionHistory)
+                                IconButton(
+                                  tooltip: 'Version History',
+                                  onPressed: () {
+                                    showDialog<void>(
+                                      context: context,
+                                      builder: (_) =>
+                                          SkinSyncFormVersionHistoryDialog(
+                                            form: _form,
+                                            onRestoreVersion: (entry) {
+                                              _mutateForm(
+                                                _form.copyWith(
+                                                  sections:
+                                                      entry.sectionsSnapshot,
+                                                  version: entry.versionNumber,
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                    );
+                                  },
+                                  icon: const Icon(
+                                    Icons.history_rounded,
+                                    size: 19,
+                                    color: CustomColors.purple,
+                                  ),
+                                ),
+                              if (cfg.allowJsonImportExport) ...<Widget>[
+                                IconButton(
+                                  tooltip: 'Import Form JSON (.json / .md)',
+                                  onPressed: () {
+                                    showDialog<void>(
+                                      context: context,
+                                      builder: (_) =>
+                                          SkinSyncFormContractDialog(
+                                            form: _form,
+                                            initialImportMode: true,
+                                            onImportForm: _applyImportedForm,
+                                            onPickJsonFile: cfg.onPickJsonFile,
+                                          ),
+                                    );
+                                  },
+                                  icon: const Icon(
+                                    Icons.file_open_outlined,
+                                    size: 19,
+                                    color: CustomColors.purple,
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Validate Contract & View JSON',
+                                  onPressed: () {
+                                    showDialog<void>(
+                                      context: context,
+                                      builder: (_) =>
+                                          SkinSyncFormContractDialog(
+                                            form: _form,
+                                            onImportForm: _applyImportedForm,
+                                            onPickJsonFile: cfg.onPickJsonFile,
+                                          ),
+                                    );
+                                  },
+                                  icon: const Icon(
+                                    Icons.fact_check_outlined,
+                                    size: 19,
+                                    color: CustomColors.purple,
+                                  ),
+                                ),
+                              ],
+                              if (cfg.headerMetadataSlot != null) ...<Widget>[
+                                const SizedBox(width: 6),
+                                cfg.headerMetadataSlot!,
+                              ],
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: CustomColors.offWhite,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: CustomColors.divider,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    _modeSegment(
+                                      FormBuilderViewMode.builder,
+                                      Icons.build_circle_outlined,
+                                      'Builder',
+                                    ),
+                                    _modeSegment(
+                                      FormBuilderViewMode.appPreview,
+                                      Icons.smartphone_rounded,
+                                      'App Preview',
+                                    ),
+                                    _modeSegment(
+                                      FormBuilderViewMode.pdfPreview,
+                                      Icons.picture_as_pdf_rounded,
+                                      'PDF Output',
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ...sec.fields.asMap().entries.map((entry) {
-                              final fIndex = entry.key;
-                              final field = entry.value;
-                              final isSelectedField =
-                                  isSelectedSec && _selectedFieldIndex == fIndex;
-                              return Padding(
-                                padding: EdgeInsets.only(bottom: context.h(6)),
-                                child: Material(
-                                  color: isSelectedField
-                                      ? CustomColors.lightPurple
-                                      : CustomColors.offWhite,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(
-                                      context.r(10),
-                                    ),
-                                    side: BorderSide(
-                                      color: isSelectedField
-                                          ? CustomColors.purple
-                                          : CustomColors.divider,
-                                    ),
+                              const SizedBox(width: 10),
+                              OutlinedButton(
+                                onPressed: cfg.isSaving
+                                    ? null
+                                    : _handleSaveDraftTap,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: CustomColors.navy,
+                                  side: const BorderSide(
+                                    color: CustomColors.divider,
                                   ),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: ListTile(
-                                    dense: true,
-                                    title: Text(
-                                      field.label +
-                                          (field.isRequired ? ' *' : ''),
-                                      style: CustomFonts.interDarkGrey14w600,
-                                    ),
-                                    subtitle: Text(
-                                      '${field.type.label} • ${field.effectiveFieldKey}',
-                                      style: CustomFonts.interGrey12w400,
-                                    ),
-                                    trailing: IconButton(
-                                      icon: Icon(
-                                        Icons.delete_outline_rounded,
-                                        color: CustomColors.red,
-                                        size: context.sp(18),
-                                      ),
-                                      onPressed: () =>
-                                          _removeField(sIndex, fIndex),
-                                    ),
-                                    onTap: () {
-                                      setState(() {
-                                        _selectedSectionIndex = sIndex;
-                                        _selectedFieldIndex = fIndex;
-                                      });
-                                    },
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
                                   ),
                                 ),
-                              );
-                            }),
+                                child: Text(
+                                  cfg.saveDraftLabel,
+                                  style: SkinSyncFormUi.textStyle(
+                                    size: 12.5,
+                                    weight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              ElevatedButton(
+                                onPressed: cfg.isSaving
+                                    ? null
+                                    : _handlePublishTap,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: CustomColors.purple,
+                                  foregroundColor: CustomColors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 10,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                                child: cfg.isSaving
+                                    ? const SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: CustomColors.white,
+                                        ),
+                                      )
+                                    : Text(
+                                        cfg.publishLabel,
+                                        style: SkinSyncFormUi.textStyle(
+                                          size: 12.5,
+                                          weight: FontWeight.w600,
+                                          color: CustomColors.white,
+                                        ),
+                                      ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _modeSegment(FormBuilderViewMode mode, IconData icon, String label) {
+    final active = _viewMode == mode;
+    return InkWell(
+      onTap: () => setState(() => _viewMode = mode),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: active ? CustomColors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          boxShadow: active
+              ? <BoxShadow>[
+                  BoxShadow(
+                    color: CustomColors.navy.withValues(alpha: 0.06),
+                    blurRadius: 4,
+                    offset: const Offset(0, 1),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              icon,
+              size: 15,
+              color: active ? CustomColors.purple : CustomColors.grey,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: SkinSyncFormUi.textStyle(
+                size: 12,
+                weight: FontWeight.w600,
+                color: active ? CustomColors.purple : CustomColors.grey,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // 3-PANE BUILDER WORKSPACE
+  // ===========================================================================
+
+  Widget _buildBuilderWorkspace() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final showInlineInspector = constraints.maxWidth >= 1060;
+        final paletteWidth = constraints.maxWidth < 900 ? 240.0 : 300.0;
+        return Row(
+          children: <Widget>[
+            _buildLeftPalette(width: paletteWidth),
+            Expanded(child: _buildCenterCanvas()),
+            if (showInlineInspector)
+              SkinSyncFormInspector(
+                form: _form,
+                selectedSection: _activeSection,
+                selectedField: _selectedField,
+                allFields: _allFields,
+                allowGlobalSku: widget.config.allowGlobalSku,
+                onUpdateForm: (updated) {
+                  if (_nameController.text != updated.name) {
+                    _nameController.text = updated.name;
+                  }
+                  _mutateForm(updated, recordUndo: false);
+                },
+                onUpdateSection: _updateSection,
+                onUpdateField: _updateField,
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildLeftPalette({double width = 300}) {
+    final grouped = FormWidgetLibraryCatalog.groupedByCategory(
+      searchQuery: _searchQuery,
+    );
+    final isSearching = _searchQuery.trim().isNotEmpty;
+
+    return Container(
+      width: width,
+      decoration: const BoxDecoration(
+        color: CustomColors.white,
+        border: Border(right: BorderSide(color: CustomColors.divider)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        'Widget Library (${FormWidgetLibraryCatalog.allWidgets.length})',
+                        style: SkinSyncFormUi.textStyle(
+                          size: 15,
+                          weight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () {
+                        setState(() {
+                          if (_expandedCategories.length ==
+                              FormWidgetLibraryCategory.values.length) {
+                            _expandedCategories.clear();
+                          } else {
+                            _expandedCategories.addAll(
+                              FormWidgetLibraryCategory.values,
+                            );
+                          }
+                        });
+                      },
+                      child: Text(
+                        _expandedCategories.length ==
+                                FormWidgetLibraryCategory.values.length
+                            ? 'Collapse All'
+                            : 'Expand All',
+                        style: SkinSyncFormUi.textStyle(
+                          size: 11.5,
+                          weight: FontWeight.w600,
+                          color: CustomColors.purple,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'Drag onto any section or click + to insert.',
+                  style: SkinSyncFormUi.textStyle(
+                    size: 11,
+                    color: CustomColors.grey,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _searchController,
+                  style: SkinSyncFormUi.textStyle(size: 12),
+                  decoration: SkinSyncFormUi.inputDecoration(
+                    hintText: 'Search widgets or keys (clinic.name, payment.*)...',
+                    prefixIcon: const Icon(
+                      Icons.search_rounded,
+                      size: 17,
+                      color: CustomColors.grey,
+                    ),
+                    suffixIcon: isSearching
+                        ? IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 15),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          )
+                        : null,
+                  ),
+                  onChanged: (v) => setState(() => _searchQuery = v),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: CustomColors.divider),
+          Expanded(
+            child: grouped.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(
+                        'No widgets match "$_searchQuery"',
+                        style: SkinSyncFormUi.textStyle(
+                          size: 12.5,
+                          color: CustomColors.grey,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.all(10),
+                    children: grouped.entries.map((entry) {
+                      final cat = entry.key;
+                      final widgets = entry.value;
+                      final isExpanded =
+                          isSearching || _expandedCategories.contains(cat);
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        decoration: BoxDecoration(
+                          color: CustomColors.white,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: CustomColors.divider),
+                        ),
+                        child: Column(
+                          children: <Widget>[
+                            InkWell(
+                              onTap: () {
+                                setState(() {
+                                  if (_expandedCategories.contains(cat)) {
+                                    _expandedCategories.remove(cat);
+                                  } else {
+                                    _expandedCategories.add(cat);
+                                  }
+                                });
+                              },
+                              borderRadius: BorderRadius.circular(10),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 9,
+                                ),
+                                child: Row(
+                                  children: <Widget>[
+                                    Icon(
+                                      cat.icon,
+                                      size: 16,
+                                      color: CustomColors.purple,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: <Widget>[
+                                          Text(
+                                            cat.title,
+                                            style: SkinSyncFormUi.textStyle(
+                                              size: 12,
+                                              weight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          Text(
+                                            cat.subtitle,
+                                            style: SkinSyncFormUi.textStyle(
+                                              size: 10,
+                                              color: CustomColors.grey,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Icon(
+                                      isExpanded
+                                          ? Icons.keyboard_arrow_up_rounded
+                                          : Icons.keyboard_arrow_down_rounded,
+                                      size: 18,
+                                      color: CustomColors.grey,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            if (isExpanded) ...<Widget>[
+                              const Divider(
+                                height: 1,
+                                color: CustomColors.divider,
+                              ),
+                              ...widgets.map(_buildBlueprintTile),
+                            ],
                           ],
                         ),
                       );
-                    },
+                    }).toList(),
                   ),
           ),
         ],
@@ -473,230 +1079,410 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
     );
   }
 
-  Widget _buildInspector(BuildContext context) {
-    final field = _selectedField;
-    return Container(
-      color: CustomColors.white,
-      padding: EdgeInsets.all(context.w(16)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Property Inspector', style: CustomFonts.interDarkGrey16w600),
-          Divider(height: context.h(20), color: CustomColors.divider),
-          if (field == null)
-            Expanded(
-              child: Center(
-                child: Text(
-                  'Select a field on the canvas to configure its properties.',
-                  style: CustomFonts.interGrey13w400,
-                  textAlign: TextAlign.center,
-                ),
+  Widget _buildBlueprintTile(FormWidgetBlueprint bp) {
+    final tile = InkWell(
+      onTap: () => _addBlueprint(bp),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: CustomColors.lightPurple,
+                borderRadius: BorderRadius.circular(7),
               ),
-            )
-          else
+              child: Icon(bp.icon, size: 15, color: CustomColors.purple),
+            ),
+            const SizedBox(width: 8),
             Expanded(
-              child: ListView(
-                key: ValueKey('inspector_${field.id}'),
-                children: [
-                  TextFormField(
-                    initialValue: field.label,
-                    style: CustomFonts.interDarkGrey14w400,
-                    decoration: const InputDecoration(labelText: 'Field Label'),
-                    onChanged: (val) =>
-                        _updateSelectedField(field.copyWith(label: val)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    bp.title,
+                    style: SkinSyncFormUi.textStyle(
+                      size: 12,
+                      weight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  SizedBox(height: context.h(12)),
-                  TextFormField(
-                    initialValue: field.helpText ?? '',
-                    maxLines: 2,
-                    style: CustomFonts.interDarkGrey14w400,
-                    decoration: const InputDecoration(
-                      labelText: 'Help / Clause Text',
+                  Text(
+                    bp.subtitle,
+                    style: SkinSyncFormUi.textStyle(
+                      size: 10,
+                      color: CustomColors.grey,
                     ),
-                    onChanged: (val) =>
-                        _updateSelectedField(field.copyWith(helpText: val)),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  SizedBox(height: context.h(12)),
-                  TextFormField(
-                    initialValue: field.fieldKey ?? '',
-                    style: CustomFonts.interDarkGrey14w400,
-                    decoration: const InputDecoration(labelText: 'Field Key'),
-                    onChanged: (val) =>
-                        _updateSelectedField(field.copyWith(fieldKey: val)),
-                  ),
-                  SizedBox(height: context.h(12)),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    activeTrackColor: CustomColors.purple,
-                    title: Text(
-                      'Required Field',
-                      style: CustomFonts.interDarkGrey14w500,
-                    ),
-                    value: field.isRequired,
-                    onChanged: (val) =>
-                        _updateSelectedField(field.copyWith(isRequired: val)),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    activeTrackColor: CustomColors.purple,
-                    title: Text(
-                      'Read-Only',
-                      style: CustomFonts.interDarkGrey14w500,
-                    ),
-                    value: field.isReadOnly,
-                    onChanged: (val) =>
-                        _updateSelectedField(field.copyWith(isReadOnly: val)),
-                  ),
-                  if (field.type ==
-                      FormDynamicFieldType.paymentAuthorizationSummary) ...[
-                    SizedBox(height: context.h(12)),
-                    DropdownButtonFormField<PaymentAuthorizationMode>(
-                      initialValue:
-                          (field.paymentAuthConfig ??
-                                  const PaymentAuthorizationConfig())
-                              .mode,
-                      decoration: const InputDecoration(
-                        labelText: 'Authorization Mode',
-                      ),
-                      items: PaymentAuthorizationMode.values
-                          .map(
-                            (m) => DropdownMenuItem(
-                              value: m,
-                              child: Text(m.label),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (mode) {
-                        if (mode == null) return;
-                        final cfg =
-                            field.paymentAuthConfig ??
-                            const PaymentAuthorizationConfig();
-                        _updateSelectedField(
-                          field.copyWith(
-                            paymentAuthConfig: cfg.copyWith(mode: mode),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                  if (field.type ==
-                      FormDynamicFieldType.policyDisclosureBlock) ...[
-                    SizedBox(height: context.h(12)),
-                    TextFormField(
-                      initialValue:
-                          (field.policyConfig ?? const PolicyDisclosureConfig())
-                              .policySourceKey,
-                      style: CustomFonts.interDarkGrey14w400,
-                      decoration: const InputDecoration(
-                        labelText: 'Policy Source Key',
-                      ),
-                      onChanged: (val) {
-                        final cfg =
-                            field.policyConfig ?? const PolicyDisclosureConfig();
-                        _updateSelectedField(
-                          field.copyWith(
-                            policyConfig: cfg.copyWith(policySourceKey: val),
-                          ),
-                        );
-                      },
-                    ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      activeTrackColor: CustomColors.purple,
-                      title: Text(
-                        'Require Acknowledgment',
-                        style: CustomFonts.interDarkGrey14w500,
-                      ),
-                      value:
-                          (field.policyConfig ?? const PolicyDisclosureConfig())
-                              .requireAcknowledgment,
-                      onChanged: (val) {
-                        final cfg =
-                            field.policyConfig ?? const PolicyDisclosureConfig();
-                        _updateSelectedField(
-                          field.copyWith(
-                            policyConfig: cfg.copyWith(
-                              requireAcknowledgment: val,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                  if (field.type ==
-                      FormDynamicFieldType.attestationCheckboxes) ...[
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      activeTrackColor: CustomColors.purple,
-                      title: Text(
-                        'Never Precheck',
-                        style: CustomFonts.interDarkGrey14w500,
-                      ),
-                      value:
-                          (field.attestationConfig ??
-                                  const AttestationCheckboxesConfig())
-                              .neverPrecheck,
-                      onChanged: (val) {
-                        final cfg =
-                            field.attestationConfig ??
-                            const AttestationCheckboxesConfig();
-                        _updateSelectedField(
-                          field.copyWith(
-                            attestationConfig: cfg.copyWith(neverPrecheck: val),
-                          ),
-                        );
-                      },
-                    ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      activeTrackColor: CustomColors.purple,
-                      title: Text(
-                        'Require All Checked',
-                        style: CustomFonts.interDarkGrey14w500,
-                      ),
-                      value:
-                          (field.attestationConfig ??
-                                  const AttestationCheckboxesConfig())
-                              .requireAll,
-                      onChanged: (val) {
-                        final cfg =
-                            field.attestationConfig ??
-                            const AttestationCheckboxesConfig();
-                        _updateSelectedField(
-                          field.copyWith(
-                            attestationConfig: cfg.copyWith(requireAll: val),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
                 ],
               ),
             ),
+            if (bp.badge != null) ...<Widget>[
+              const SizedBox(width: 4),
+              SkinSyncFormUi.badge(label: bp.badge!),
+            ],
+            const SizedBox(width: 4),
+            const Icon(
+              Icons.add_circle_outline_rounded,
+              size: 16,
+              color: CustomColors.purple,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return Draggable<FormWidgetBlueprint>(
+      data: bp,
+      feedback: Material(
+        elevation: 6,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          width: 250,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: CustomColors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: CustomColors.purple, width: 1.5),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(bp.icon, size: 16, color: CustomColors.purple),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  bp.title,
+                  style: SkinSyncFormUi.textStyle(
+                    size: 12.5,
+                    weight: FontWeight.w600,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      child: tile,
+    );
+  }
+
+  Widget _buildCenterCanvas() {
+    return GestureDetector(
+      onTap: () => setState(() => _selectedFieldId = null),
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: <Widget>[
+          ..._form.sections.asMap().entries.map(
+            (entry) => _buildSectionCard(entry.key, entry.value),
+          ),
+          const SizedBox(height: 8),
+          Center(
+            child: OutlinedButton.icon(
+              onPressed: _addSection,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: CustomColors.purple,
+                side: const BorderSide(color: CustomColors.purple),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: Text(
+                'Add New Section',
+                style: SkinSyncFormUi.textStyle(
+                  size: 13,
+                  weight: FontWeight.w600,
+                  color: CustomColors.purple,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 32),
         ],
       ),
     );
   }
 
-  Widget _paletteItem(FormDynamicFieldType type) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: context.h(6)),
-      child: Material(
-        color: CustomColors.offWhite,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(context.r(10)),
-          side: const BorderSide(color: CustomColors.divider),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          dense: true,
-          title: Text(type.label, style: CustomFonts.interDarkGrey13w500),
-          trailing: Icon(
-            Icons.add_circle_outline_rounded,
-            size: context.sp(18),
-            color: CustomColors.purple,
+  Widget _buildSectionCard(int sectionIndex, FormSectionModel section) {
+    final isSelectedSection =
+        _activeSectionId == section.id && _selectedFieldId == null;
+
+    return DragTarget<FormWidgetBlueprint>(
+      onAcceptWithDetails: (details) =>
+          _addBlueprint(details.data, targetSectionId: section.id),
+      builder: (context, candidateData, _) {
+        final isHovering = candidateData.isNotEmpty;
+        return Container(
+          margin: const EdgeInsets.only(bottom: 18),
+          decoration: BoxDecoration(
+            color: CustomColors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isHovering || isSelectedSection
+                  ? CustomColors.purple
+                  : CustomColors.divider,
+              width: isHovering || isSelectedSection ? 1.8 : 1,
+            ),
+            boxShadow: CustomColors.cardShadow,
           ),
-          onTap: () => _addField(type),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              // Section Header
+              InkWell(
+                onTap: () {
+                  setState(() {
+                    _activeSectionId = section.id;
+                    _selectedFieldId = null;
+                  });
+                },
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(14),
+                ),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isSelectedSection
+                        ? CustomColors.lightPurple.withValues(alpha: 0.6)
+                        : CustomColors.offWhite.withValues(alpha: 0.6),
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(13),
+                    ),
+                    border: const Border(
+                      bottom: BorderSide(color: CustomColors.divider),
+                    ),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      SkinSyncFormUi.badge(
+                        label: 'Section ${sectionIndex + 1}',
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              section.title,
+                              style: SkinSyncFormUi.textStyle(
+                                size: 15,
+                                weight: FontWeight.w600,
+                              ),
+                            ),
+                            if (section.description != null &&
+                                section.description!.trim().isNotEmpty)
+                              Text(
+                                section.description!,
+                                style: SkinSyncFormUi.textStyle(
+                                  size: 11.5,
+                                  color: CustomColors.grey,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Move section up',
+                        onPressed: sectionIndex == 0
+                            ? null
+                            : () => _moveSection(sectionIndex, -1),
+                        icon: const Icon(Icons.arrow_upward_rounded, size: 17),
+                      ),
+                      IconButton(
+                        tooltip: 'Move section down',
+                        onPressed: sectionIndex == _form.sections.length - 1
+                            ? null
+                            : () => _moveSection(sectionIndex, 1),
+                        icon: const Icon(
+                          Icons.arrow_downward_rounded,
+                          size: 17,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Delete section',
+                        onPressed: _form.sections.length <= 1
+                            ? null
+                            : () => _deleteSection(section.id),
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          size: 17,
+                          color: CustomColors.red,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Section Fields
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: section.fields.isEmpty
+                    ? Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 28),
+                        decoration: BoxDecoration(
+                          color: CustomColors.offWhite,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: CustomColors.divider),
+                        ),
+                        child: Text(
+                          'Drag a widget here or click any widget in the left library.',
+                          textAlign: TextAlign.center,
+                          style: SkinSyncFormUi.textStyle(
+                            size: 12.5,
+                            color: CustomColors.grey,
+                          ),
+                        ),
+                      )
+                    : Column(
+                        children: section.fields.asMap().entries.map((fe) {
+                          return _buildCanvasFieldCard(
+                            section.id,
+                            fe.key,
+                            section.fields.length,
+                            fe.value,
+                          );
+                        }).toList(),
+                      ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCanvasFieldCard(
+    String sectionId,
+    int fieldIndex,
+    int totalInSection,
+    FormDynamicFieldModel field,
+  ) {
+    final isSelected = _selectedFieldId == field.id;
+    final bindingKey = field.profileMapping ?? field.dataBinding?.entityKey;
+
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _activeSectionId = sectionId;
+          _selectedFieldId = field.id;
+        });
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? CustomColors.lightPurple.withValues(alpha: 0.28)
+              : CustomColors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: isSelected ? CustomColors.purple : CustomColors.divider,
+            width: isSelected ? 1.5 : 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            // Field meta toolbar
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      SkinSyncFormUi.badge(
+                        label: field.type.label,
+                        background: CustomColors.offWhite,
+                        foreground: CustomColors.navy,
+                        borderColor: CustomColors.divider,
+                      ),
+                      if (bindingKey != null && bindingKey.isNotEmpty)
+                        SkinSyncFormUi.badge(
+                          label: bindingKey,
+                          icon: Icons.cable_rounded,
+                        ),
+                      if (field.visibility != null)
+                        SkinSyncFormUi.badge(
+                          label: 'Conditional',
+                          background: CustomColors.lightYellow,
+                          foreground: CustomColors.yellow,
+                          icon: Icons.rule_rounded,
+                        ),
+                      if (field.columnSpan == 2)
+                        SkinSyncFormUi.badge(
+                          label: '1/2 Width',
+                          background: CustomColors.lightBlue,
+                          foreground: CustomColors.blue,
+                        ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Move up',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: fieldIndex == 0
+                      ? null
+                      : () => _moveField(sectionId, fieldIndex, -1),
+                  icon: const Icon(Icons.keyboard_arrow_up_rounded, size: 18),
+                ),
+                IconButton(
+                  tooltip: 'Move down',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: fieldIndex == totalInSection - 1
+                      ? null
+                      : () => _moveField(sectionId, fieldIndex, 1),
+                  icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+                ),
+                IconButton(
+                  tooltip: 'Duplicate field',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _duplicateField(sectionId, field),
+                  icon: const Icon(Icons.copy_outlined, size: 16),
+                ),
+                IconButton(
+                  tooltip: 'Delete field',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _deleteField(sectionId, field.id),
+                  icon: const Icon(
+                    Icons.delete_outline_rounded,
+                    size: 16,
+                    color: CustomColors.red,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            // Non-interactive WYSIWYG preview of the field using the shared renderer
+            IgnorePointer(
+              child: FormWidgetRendererDispatcher.renderField(
+                context: context,
+                field: field,
+                value:
+                    _previewAnswers[field.id] ??
+                    _previewAnswers[field.effectiveFieldKey],
+                onChanged: (_) {},
+                isReadOnly: true,
+                formContext: _previewContext,
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -1,3 +1,4 @@
+import 'form_context.dart';
 import 'form_schema.dart';
 
 /// Workflow status for a Form Submission across apps
@@ -181,3 +182,35 @@ class FormSubmissionModel {
     if (pdfUrl != null) 'pdf_url': pdfUrl,
   };
 }
+
+/// Complete, API-ready payload emitted by `SkinSyncFormRenderer` when a user
+/// signs and submits a form. Host apps (`skinsync_ai`, `skinsync_clinic`,
+/// `skinsync_admin`, `skinsync_ai_crm`) receive this object and dispatch it to
+/// their own backend APIs / cloud storage without coupling networking into
+/// `skinsync_forms`.
+class FormSubmissionResult {
+  const FormSubmissionResult({
+    required this.formDefinition,
+    required this.submission,
+    required this.formContext,
+    this.resolvedContextSnapshot = const <String, String>{},
+  });
+
+  final FormDefinitionModel formDefinition;
+  final FormSubmissionModel submission;
+  final FormContextHolder formContext;
+
+  /// Flattened key-value snapshot of all resolved entity bindings at signing time
+  /// (e.g., `clinic.name`, `payment.confirmed_charge_amount`, `clinic.policy_version`).
+  final Map<String, String> resolvedContextSnapshot;
+
+  Map<String, dynamic> get answers => submission.responses;
+  Map<String, String> get signatures => submission.signatures;
+
+  /// Convenience API request body combining submission record & context snapshot.
+  Map<String, dynamic> toSubmissionPayload() => <String, dynamic>{
+    ...submission.toJson(),
+    'resolved_context_snapshot': resolvedContextSnapshot,
+  };
+}
+
