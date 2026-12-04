@@ -305,6 +305,14 @@ class FormWidgetLibraryCatalog {
           namespace: FormBindingNamespace.clinic,
           sampleValue: 'Policy v2.1',
         ),
+        FormTemplateBindingKey(
+          key: 'clinic.media_withdrawal_contact',
+          label: 'Clinic Written Media Withdrawal Contact',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue:
+              'privacy@skinsyncclinic.com | 450 N Bedford Dr, Suite 300, Beverly Hills, CA 90210',
+        ),
 
         // Provider Data
         FormTemplateBindingKey(
@@ -470,6 +478,29 @@ class FormWidgetLibraryCatalog {
           sampleValue:
               'Avoid blood-thinning supplements if cleared by your physician before treatment. Remain upright for 4 hours and avoid rubbing the treated area or strenuous exercise for 24 hours. Contact the clinic or seek urgent care for vision changes, breathing difficulty, or severe swelling.',
         ),
+        FormTemplateBindingKey(
+          key: 'appointment.media_preview_summary',
+          label: 'Attached Media Preview ID & Description',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue:
+              'PRV-2026-1042 - Before-and-after frown-line photo pair with neutral background, no caption identifiers',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.media_authorization_expiration_date',
+          label: 'Media Authorization Expiration Date',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue: 'November 29, 2028',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.media_third_party_remuneration',
+          label: 'Media Third-Party Remuneration Statement',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue:
+              'None - The clinic receives no payment from any third party for this promotion.',
+        ),
 
         // Payment & Financial Tokens
         FormTemplateBindingKey(
@@ -599,6 +630,8 @@ class FormWidgetLibraryCatalog {
         'cancellation_refund_policy':
             'Cancellations made at least 24 hours before the appointment are eligible for a full refund or reschedule.',
         'policy_version': 'Policy v2.1',
+        'media_withdrawal_contact':
+            'privacy@skinsyncclinic.com | 450 N Bedford Dr, Suite 300, Beverly Hills, CA 90210',
       },
       providerData: <String, dynamic>{
         'name': 'Dr. Elena Rostova, MD',
@@ -635,6 +668,11 @@ class FormWidgetLibraryCatalog {
             'No contraindications identified during provider assessment; baseline facial symmetry and dosing plan reviewed with patient.',
         'disclosure_preparation_aftercare':
             'Avoid blood-thinning supplements if cleared by your physician before treatment. Remain upright for 4 hours and avoid rubbing the treated area or strenuous exercise for 24 hours. Contact the clinic or seek urgent care for vision changes, breathing difficulty, or severe swelling.',
+        'media_preview_summary':
+            'PRV-2026-1042 - Before-and-after frown-line photo pair with neutral background, no caption identifiers',
+        'media_authorization_expiration_date': 'November 29, 2028',
+        'media_third_party_remuneration':
+            'None - The clinic receives no payment from any third party for this promotion.',
         'consent_treatments': <Map<String, dynamic>>[
           <String, dynamic>{
             'treatment_area': 'Botox Cosmetic treatment - Frown lines',

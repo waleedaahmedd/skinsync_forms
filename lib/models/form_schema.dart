@@ -1015,6 +1015,11 @@ enum PatientProfileKey {
     'Clinic: Active Policy Version',
     'Clinic',
   ),
+  clinicMediaWithdrawalContact(
+    'clinic.media_withdrawal_contact',
+    'Clinic: Written Media Withdrawal Contact',
+    'Clinic',
+  ),
 
   // 5. Appointment Entity (appointment.*)
   appointmentId('appointment.id', 'Appointment: Unique ID', 'Appointment'),
@@ -1144,6 +1149,21 @@ enum PatientProfileKey {
   appointmentDisclosurePreparationAftercare(
     'appointment.disclosure_preparation_aftercare',
     'Appointment: Preparation & Aftercare Disclosure',
+    'Appointment',
+  ),
+  appointmentMediaPreviewSummary(
+    'appointment.media_preview_summary',
+    'Appointment: Attached Media Preview ID & Description',
+    'Appointment',
+  ),
+  appointmentMediaAuthorizationExpirationDate(
+    'appointment.media_authorization_expiration_date',
+    'Appointment: Media Authorization Expiration Date',
+    'Appointment',
+  ),
+  appointmentMediaThirdPartyRemuneration(
+    'appointment.media_third_party_remuneration',
+    'Appointment: Media Third-Party Remuneration Disclosure',
     'Appointment',
   ),
 
@@ -1457,6 +1477,8 @@ enum PatientProfileKey {
         return 'Cancellations require 24 hours advance notice. Deposits are credited toward rescheduled appointments within 30 days.';
       case PatientProfileKey.clinicPolicyVersion:
         return 'Policy v1.0';
+      case PatientProfileKey.clinicMediaWithdrawalContact:
+        return 'privacy@skinsyncclinic.com | 450 N Bedford Dr, Suite 300, Beverly Hills, CA 90210';
       case PatientProfileKey.appointmentId:
         return 'APT-2026-9876';
       case PatientProfileKey.appointmentKey:
@@ -1515,6 +1537,12 @@ enum PatientProfileKey {
         return 'No contraindications identified during provider assessment; baseline facial symmetry and dosing plan reviewed with patient.';
       case PatientProfileKey.appointmentDisclosurePreparationAftercare:
         return 'Avoid blood-thinning supplements if cleared by your physician before treatment. Remain upright for 4 hours and avoid rubbing the treated area or strenuous exercise for 24 hours. Contact the clinic or seek urgent care for vision changes, breathing difficulty, or severe swelling.';
+      case PatientProfileKey.appointmentMediaPreviewSummary:
+        return 'PRV-2026-1042 - Before-and-after frown-line photo pair with neutral background, no caption identifiers';
+      case PatientProfileKey.appointmentMediaAuthorizationExpirationDate:
+        return 'November 29, 2028';
+      case PatientProfileKey.appointmentMediaThirdPartyRemuneration:
+        return 'None - The clinic receives no payment from any third party for this promotion.';
       case PatientProfileKey.treatmentId:
         return 'TRT-101';
       case PatientProfileKey.treatmentCategoryId:

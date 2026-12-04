@@ -15,11 +15,12 @@ Widget _wrapDesktop(Widget child) {
 
 void main() {
   group('SkinSync Forms Shared SDK End-to-End Flow', () {
-    test('Curated catalog, importer & contract validator cover all 7 form_templates/', () {
+    test('Curated catalog, importer & contract validator cover all 8 form_templates/', () {
       final files = <String>[
         '../form_templates/SS-018_Privacy_Notice_and_Communication_Preferences_v1.0.md',
         '../form_templates/SS-021_Clinic_Telemedicine_Consent_v1.0.md',
         '../form_templates/SS-022_Clinical_Photo_and_Video_Consent_v1.0.md',
+        '../form_templates/SS-023_Patient_Photo_and_Media_Authorization_v1.0.md',
         '../form_templates/SS-024_Appointment_Treatment_Consent_v1.1.md',
         '../form_templates/SS-025_Provider_Pretreatment_Confirmation_v1.1.md',
         '../form_templates/SS-029_Appointment_Payment_Authorization_v1.1.md',
@@ -28,7 +29,7 @@ void main() {
 
       expect(FormWidgetLibraryCategory.values.length, 6);
       expect(FormWidgetLibraryCatalog.allWidgets.length, 30);
-      expect(FormWidgetLibraryCatalog.templateBindingKeys.length, 45);
+      expect(FormWidgetLibraryCatalog.templateBindingKeys.length, 49);
       expect(FormWidgetLibraryCatalog.templateBindingNamespaces.length, 5);
 
       final sampleCtx = FormsBindingRegistry.samplePreviewContext();
@@ -613,6 +614,135 @@ void main() {
         expect(String.fromCharCodes(changeRequestPdf.take(5)), '%PDF-');
         expect(acceptedPdf.length, greaterThan(1000));
         expect(changeRequestPdf.length, greaterThan(1000));
+      },
+    );
+
+    testWidgets(
+      'SS-023 Photo and Media Release enforces separate publisher channels, decline/skip flow, and generates valid PDFs',
+      (tester) async {
+        tester.view.physicalSize = const Size(500, 1600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final file = File(
+          '../form_templates/SS-023_Patient_Photo_and_Media_Authorization_v1.0.md',
+        );
+        expect(file.existsSync(), isTrue);
+
+        final parsed = FormSchemaJsonImporter.parse(file.readAsStringSync());
+        expect(parsed.globalSku, 'SS-023');
+        expect(parsed.version, 'v1.0');
+        expect(parsed.sections.length, 4);
+        expect(FormContractValidator.validate(parsed), isEmpty);
+
+        // JSON roundtrip fidelity
+        final roundtripped = FormDefinitionModel.fromJson(parsed.toJson());
+        expect(roundtripped.fieldCount, parsed.fieldCount);
+
+        final ctx = FormWidgetLibraryCatalog.sampleFormContext();
+
+        // 1. Default / Authorize view starts with publisher channel groups hidden until checked
+        await tester.pumpWidget(
+          _wrapDesktop(
+            Scaffold(
+              body: SingleChildScrollView(
+                child: SkinSyncFormRenderer(
+                  formDefinition: roundtripped,
+                  formContext: ctx,
+                  audienceRole: FormAudienceRole.patient,
+                  initialValues: const <String, dynamic>{
+                    'form.media_release_decision':
+                        'Authorize Selected Promotional Uses and Sign',
+                  },
+                  shrinkWrap: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Photo and Media Release'), findsWidgets);
+        expect(find.text('Choose What You Authorize'), findsOneWidget);
+        expect(find.text('Clinic approved channels'), findsNothing);
+        expect(find.text('SkinSync AI approved channels'), findsNothing);
+        expect(find.byType(SkinSyncSignaturePadField), findsOneWidget);
+
+        // 2. Checking Clinic publisher reveals Clinic channels while keeping SkinSync AI hidden
+        final clinicPublisherOption = find.text(
+          'I authorize the clinic to promote its services.',
+        );
+        await tester.ensureVisible(clinicPublisherOption);
+        await tester.tap(clinicPublisherOption);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.textContaining('Clinic approved channels'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('SkinSync AI approved channels'), findsNothing);
+
+        // 3. Selecting Decline / Skip hides publishers, identifying details, and signature
+        final declineOption = find.text(
+          'Decline / Skip Photo and Media Release',
+        );
+        await tester.ensureVisible(declineOption);
+        await tester.tap(declineOption);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Promotional Photo and Media Release Declined'),
+          findsOneWidget,
+        );
+        expect(find.text('Identifying Details'), findsNothing);
+        expect(find.byType(SkinSyncSignaturePadField), findsNothing);
+
+        // 4. PDF generation for authorized vs declined submissions
+        final authorizedPdf = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: roundtripped,
+          submission: FormSubmissionModel(
+            templateId: 23,
+            templateVersion: roundtripped.version,
+            status: FormSubmissionStatus.signed,
+            submittedByRole: FormAudienceRole.patient,
+            responses: const <String, dynamic>{
+              'form.media_release_decision':
+                  'Authorize Selected Promotional Uses and Sign',
+              'form.authorized_publishers': <String>[
+                'I authorize the clinic to promote its services.',
+              ],
+              'form.clinic_channels': <String>['Website', 'Social media'],
+              'form.clinic_paid_advertising': false,
+              'form.identifying_details': <String>[
+                'My recognizable face may appear as shown.',
+              ],
+            },
+            signatures: const <String, String>{'patient': 'Sarah Johnson'},
+          ),
+          formContext: ctx,
+          audienceRole: FormAudienceRole.patient,
+        );
+
+        final declinedPdf = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: roundtripped,
+          submission: FormSubmissionModel(
+            templateId: 23,
+            templateVersion: roundtripped.version,
+            status: FormSubmissionStatus.submitted,
+            submittedByRole: FormAudienceRole.patient,
+            responses: const <String, dynamic>{
+              'form.media_release_decision':
+                  'Decline / Skip Photo and Media Release',
+            },
+          ),
+          formContext: ctx,
+          audienceRole: FormAudienceRole.patient,
+        );
+
+        expect(String.fromCharCodes(authorizedPdf.take(5)), '%PDF-');
+        expect(String.fromCharCodes(declinedPdf.take(5)), '%PDF-');
+        expect(authorizedPdf.length, greaterThan(declinedPdf.length));
       },
     );
   });
