@@ -92,6 +92,12 @@ class FormsValidationEngine {
       return null;
     }
 
+    // Signatures store base64-encoded PNG data URIs (or legacy stamps), so
+    // character-length / numeric / regex text rules must not reject them.
+    if (field.type == FormDynamicFieldType.signature) {
+      return null;
+    }
+
     final stringVal = value.toString().trim();
 
     if (field.type == FormDynamicFieldType.email) {

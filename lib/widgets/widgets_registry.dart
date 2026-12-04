@@ -2,6 +2,7 @@ import 'package:skinsync_ui_kit/skinsync_ui_kit.dart';
 import '../bindings/binding_resolver.dart';
 import '../models/form_context.dart';
 import '../models/form_schema.dart';
+import 'signature_pad_field.dart';
 
 class FormWidgetRendererDispatcher {
   const FormWidgetRendererDispatcher._();
@@ -1070,92 +1071,15 @@ class FormWidgetRendererDispatcher {
     bool isReadOnly,
     String? errorText,
   ) {
-    final sigStr = value?.toString().trim() ?? '';
-    final hasSigned = sigStr.isNotEmpty;
-
     return Padding(
       padding: EdgeInsets.only(bottom: context.h(16)),
-      child: InputDecorator(
+      child: SkinSyncSignaturePadField(
+        field: field,
+        value: value,
+        onChanged: onChanged,
+        isReadOnly: isReadOnly,
+        errorText: errorText,
         decoration: _inputDecoration(context, field, isReadOnly, errorText),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              height: context.h(110),
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: hasSigned ? CustomColors.lightGreen : CustomColors.offWhite,
-                border: Border.all(
-                  color: hasSigned ? CustomColors.green : CustomColors.divider,
-                ),
-                borderRadius: BorderRadius.circular(context.r(10)),
-              ),
-              child: Center(
-                child: hasSigned
-                    ? Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.verified_rounded,
-                            color: CustomColors.green,
-                            size: context.sp(26),
-                          ),
-                          SizedBox(height: context.h(6)),
-                          Text(
-                            sigStr,
-                            style: CustomFonts.interDarkGrey13w600,
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      )
-                    : Text(
-                        isReadOnly
-                            ? 'No Signature Recorded'
-                            : 'Tap Capture Signature (${field.signerRole.label})',
-                        style: CustomFonts.interGrey13w400,
-                      ),
-              ),
-            ),
-            if (!isReadOnly) ...[
-              SizedBox(height: context.h(10)),
-              Row(
-                children: [
-                  Expanded(
-                    child: CustomButton(
-                      text: hasSigned ? 'Re-Sign' : 'Capture Signature',
-                      height: context.h(40),
-                      borderRadius: context.r(10),
-                      backgroundColor: CustomColors.purple,
-                      icon: Icons.draw_rounded,
-                      showShadow: false,
-                      onPressed: () {
-                        final stamp = DateTime.now()
-                            .toIso8601String()
-                            .split('.')
-                            .first;
-                        onChanged('/s/ ${field.signerRole.label} • $stamp');
-                      },
-                    ),
-                  ),
-                  if (hasSigned) ...[
-                    SizedBox(width: context.w(8)),
-                    CustomButton(
-                      text: 'Clear',
-                      height: context.h(40).clamp(36.0, 48.0).toDouble(),
-                      width: context.w(90).clamp(76.0, 120.0).toDouble(),
-                      borderRadius: context.r(10),
-                      isBorder: true,
-                      borderColor: CustomColors.red.withValues(alpha: 0.4),
-                      textColor: CustomColors.red,
-                      showShadow: false,
-                      onPressed: () => onChanged(''),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }

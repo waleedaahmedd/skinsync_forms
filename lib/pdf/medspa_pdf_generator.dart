@@ -6,6 +6,7 @@ import '../models/form_context.dart';
 import '../models/form_schema.dart';
 import '../models/form_submission.dart';
 import '../widgets/form_document_header.dart';
+import '../widgets/signature_pad_field.dart';
 
 class MedSpaPdfGenerator {
   const MedSpaPdfGenerator._();
@@ -488,6 +489,22 @@ class MedSpaPdfGenerator {
       );
     }
 
+    if (field.type == FormDynamicFieldType.signature) {
+      final parsedLabel = _resolve(field.label, formContext);
+      return _buildSignaturePdfBox(
+        title: parsedLabel.isNotEmpty
+            ? parsedLabel
+            : '${field.signerRole.label} Signature',
+        roleSubtitle: field.signerRole.label,
+        rawSignature: val?.toString(),
+        accentColor: field.signerRole == FormSignerRole.patient
+            ? _brandGreen
+            : _brandPurple,
+        emptyText: 'Not signed',
+        margin: const pw.EdgeInsets.only(bottom: 10),
+      );
+    }
+
     return pw.Padding(
       padding: const pw.EdgeInsets.only(bottom: 8),
       child: pw.Row(
@@ -513,6 +530,230 @@ class MedSpaPdfGenerator {
         ],
       ),
     );
+  }
+
+  static pw.Widget _buildSignaturePdfBox({
+    required String title,
+    String? roleSubtitle,
+    required String? rawSignature,
+    required PdfColor accentColor,
+    required String emptyText,
+    pw.EdgeInsets? margin,
+  }) {
+    final decodedBytes = SkinSyncSignatureCodec.decodeBytes(rawSignature);
+    final legacyStamp = SkinSyncSignatureCodec.extractLegacyTextStamp(
+      rawSignature,
+    );
+
+    pw.MemoryImage? sigImage;
+    if (decodedBytes != null) {
+      try {
+        sigImage = pw.MemoryImage(decodedBytes);
+      } catch (_) {
+        sigImage = null;
+      }
+    }
+
+    return pw.Container(
+      margin: margin,
+      padding: const pw.EdgeInsets.all(10),
+      decoration: pw.BoxDecoration(
+        color: PdfColors.white,
+        border: pw.Border.all(color: PdfColors.grey400, width: 0.7),
+        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(5)),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Expanded(
+                child: pw.Text(
+                  title,
+                  style: pw.TextStyle(
+                    fontWeight: pw.FontWeight.bold,
+                    fontSize: 9.5,
+                    color: _brandNavy,
+                  ),
+                ),
+              ),
+              if (roleSubtitle != null && roleSubtitle.isNotEmpty)
+                pw.Text(
+                  roleSubtitle,
+                  style: const pw.TextStyle(
+                    fontSize: 8,
+                    color: PdfColors.grey600,
+                  ),
+                ),
+            ],
+          ),
+          pw.SizedBox(height: 6),
+          if (sigImage != null) ...[
+            pw.Container(
+              height: 54,
+              width: double.infinity,
+              alignment: pw.Alignment.centerLeft,
+              padding: const pw.EdgeInsets.symmetric(vertical: 4),
+              decoration: const pw.BoxDecoration(
+                border: pw.Border(
+                  bottom: pw.BorderSide(color: PdfColors.grey300, width: 0.6),
+                ),
+              ),
+              child: pw.Image(sigImage, fit: pw.BoxFit.contain),
+            ),
+            pw.SizedBox(height: 4),
+            pw.Text(
+              'Signed Electronically',
+              style: pw.TextStyle(
+                fontSize: 8.5,
+                fontWeight: pw.FontWeight.bold,
+                color: accentColor,
+              ),
+            ),
+          ] else if (legacyStamp != null) ...[
+            pw.SizedBox(height: 10),
+            pw.Text(
+              legacyStamp,
+              style: pw.TextStyle(
+                fontSize: 9,
+                fontWeight: pw.FontWeight.bold,
+                color: accentColor,
+              ),
+            ),
+          ] else ...[
+            pw.SizedBox(height: 18),
+            pw.Divider(color: PdfColors.grey300, height: 1),
+            pw.SizedBox(height: 4),
+            pw.Text(
+              emptyText,
+              style: const pw.TextStyle(
+                fontSize: 8.5,
+                color: PdfColors.grey600,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  static List<pw.Widget> _buildFooterSignatureBlocks({
+    required FormDefinitionModel formDefinition,
+    required FormSubmissionModel submission,
+    required FormContextHolder formContext,
+  }) {
+    final entries = <_PdfSignatureEntry>[];
+    final seenRoles = <String>{};
+
+    for (final section in formDefinition.sections) {
+      for (final field in section.fields) {
+        if (field.type != FormDynamicFieldType.signature) continue;
+        final roleKey = field.signerRole.value;
+        final key = field.effectiveFieldKey;
+        final raw =
+            submission.signatures[key] ??
+            submission.responses[key]?.toString() ??
+            submission.responses[field.id]?.toString() ??
+            submission.signatures[roleKey];
+        final resolvedLabel = _resolve(field.label, formContext).trim();
+        entries.add(
+          _PdfSignatureEntry(
+            title: resolvedLabel.isNotEmpty
+                ? resolvedLabel
+                : '${field.signerRole.label} Signature',
+            roleLabel: field.signerRole.label,
+            rawSignature: raw,
+            accentColor: field.signerRole == FormSignerRole.patient
+                ? _brandGreen
+                : _brandPurple,
+            emptyText: 'Pending Signature',
+          ),
+        );
+        seenRoles.add(roleKey);
+      }
+    }
+
+    if (entries.isEmpty) {
+      entries.add(
+        _PdfSignatureEntry(
+          title: 'Patient Signature',
+          roleLabel: FormSignerRole.patient.label,
+          rawSignature: submission.signatures['patient'],
+          accentColor: _brandGreen,
+          emptyText: 'Signed Electronically',
+        ),
+      );
+      entries.add(
+        _PdfSignatureEntry(
+          title: 'Provider / Witness Signature',
+          roleLabel: FormSignerRole.provider.label,
+          rawSignature:
+              submission.signatures['provider'] ??
+              submission.signatures['clinic_witness'],
+          accentColor: _brandPurple,
+          emptyText: 'Verified by SkinSync Ai',
+        ),
+      );
+    } else {
+      for (final extra in submission.signatures.entries) {
+        if (seenRoles.contains(extra.key)) continue;
+        final matchedRole = FormSignerRole.values
+            .where((r) => r.value == extra.key)
+            .firstOrNull;
+        if (matchedRole == null) continue;
+        entries.add(
+          _PdfSignatureEntry(
+            title: '${matchedRole.label} Signature',
+            roleLabel: matchedRole.label,
+            rawSignature: extra.value,
+            accentColor: matchedRole == FormSignerRole.patient
+                ? _brandGreen
+                : _brandPurple,
+            emptyText: 'Pending Signature',
+          ),
+        );
+        seenRoles.add(extra.key);
+      }
+    }
+
+    final rows = <pw.Widget>[];
+    for (var i = 0; i < entries.length; i += 2) {
+      final first = entries[i];
+      final second = i + 1 < entries.length ? entries[i + 1] : null;
+      rows.add(
+        pw.Padding(
+          padding: const pw.EdgeInsets.only(bottom: 10),
+          child: pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Expanded(
+                child: _buildSignaturePdfBox(
+                  title: first.title,
+                  roleSubtitle: first.roleLabel,
+                  rawSignature: first.rawSignature,
+                  accentColor: first.accentColor,
+                  emptyText: first.emptyText,
+                ),
+              ),
+              pw.SizedBox(width: 14),
+              pw.Expanded(
+                child: second != null
+                    ? _buildSignaturePdfBox(
+                        title: second.title,
+                        roleSubtitle: second.roleLabel,
+                        rawSignature: second.rawSignature,
+                        accentColor: second.accentColor,
+                        emptyText: second.emptyText,
+                      )
+                    : pw.SizedBox(),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return rows;
   }
 
   static List<pw.Widget> _buildResponsiveFieldRows(
@@ -855,66 +1096,10 @@ class MedSpaPdfGenerator {
           pw.SizedBox(height: 20),
           pw.Header(level: 1, text: 'Signatures & Legal Acknowledgments'),
           pw.SizedBox(height: 10),
-          pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Container(
-                width: 220,
-                padding: const pw.EdgeInsets.all(8),
-                decoration: pw.BoxDecoration(
-                  border: pw.Border.all(color: PdfColors.grey400),
-                ),
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      'Patient Signature',
-                      style: pw.TextStyle(
-                        fontWeight: pw.FontWeight.bold,
-                        fontSize: 10,
-                      ),
-                    ),
-                    pw.SizedBox(height: 24),
-                    pw.Text(
-                      submission.signatures['patient'] ??
-                          'Signed Electronically',
-                      style: pw.TextStyle(
-                        fontSize: 9,
-                        color: _brandGreen,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              pw.Container(
-                width: 220,
-                padding: const pw.EdgeInsets.all(8),
-                decoration: pw.BoxDecoration(
-                  border: pw.Border.all(color: PdfColors.grey400),
-                ),
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      'Provider / Witness Signature',
-                      style: pw.TextStyle(
-                        fontWeight: pw.FontWeight.bold,
-                        fontSize: 10,
-                      ),
-                    ),
-                    pw.SizedBox(height: 24),
-                    pw.Text(
-                      submission.signatures['provider'] ??
-                          'Verified by SkinSync Ai',
-                      style: pw.TextStyle(
-                        fontSize: 9,
-                        color: _brandPurple,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          ..._buildFooterSignatureBlocks(
+            formDefinition: formDefinition,
+            submission: submission,
+            formContext: formContext,
           ),
         ],
       ),
@@ -922,6 +1107,22 @@ class MedSpaPdfGenerator {
 
     return pdf.save();
   }
+}
+
+class _PdfSignatureEntry {
+  final String title;
+  final String roleLabel;
+  final String? rawSignature;
+  final PdfColor accentColor;
+  final String emptyText;
+
+  const _PdfSignatureEntry({
+    required this.title,
+    required this.roleLabel,
+    required this.rawSignature,
+    required this.accentColor,
+    required this.emptyText,
+  });
 }
 
 /// Convenience PDF export helper on [FormSubmissionResult].

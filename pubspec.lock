@@ -427,6 +427,22 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.4.1"
+  syncfusion_flutter_core:
+    dependency: transitive
+    description:
+      name: syncfusion_flutter_core
+      sha256: "959c51ff87bbcc62aa81741250e639449fdf9910cd2ee74d153b1ce613fcb908"
+      url: "https://pub.dev"
+    source: hosted
+    version: "35.2.15"
+  syncfusion_flutter_signaturepad:
+    dependency: "direct main"
+    description:
+      name: syncfusion_flutter_signaturepad
+      sha256: "5a208762ebda40063ee5af46a7f512b7e6893f152b5d369eeba7414203263330"
+      url: "https://pub.dev"
+    source: hosted
+    version: "35.2.15"
   term_glyph:
     dependency: transitive
     description:

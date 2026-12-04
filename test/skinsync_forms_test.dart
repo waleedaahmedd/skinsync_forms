@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:skinsync_forms/skinsync_forms.dart';
 import 'package:skinsync_ui_kit/skinsync_ui_kit.dart';
+import 'package:syncfusion_flutter_signaturepad/signaturepad.dart';
 
 void main() {
   group('SkinSync Forms Engine Tests', () {
@@ -1301,6 +1304,287 @@ void main() {
           formContext: const FormContextHolder(),
         );
         expect(String.fromCharCodes(bytes.take(5)), equals('%PDF-'));
+      },
+    );
+  });
+
+  group('Syncfusion Signature Pad & PDF Embedding', () {
+    // Valid 1x1 transparent PNG bytes.
+    final samplePngBytes = Uint8List.fromList(<int>[
+      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+      0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+      0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+      0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+      0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+      0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
+      0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
+      0x42, 0x60, 0x82,
+    ]);
+
+    test('SkinSyncSignatureCodec encodes, decodes, and preserves legacy stamps', () {
+      final encoded = SkinSyncSignatureCodec.encodePngBytes(samplePngBytes);
+      expect(encoded.startsWith(SkinSyncSignatureCodec.pngDataUriPrefix), isTrue);
+      expect(SkinSyncSignatureCodec.isImageDataUri(encoded), isTrue);
+      expect(SkinSyncSignatureCodec.hasSignatureValue(encoded), isTrue);
+      expect(SkinSyncSignatureCodec.extractLegacyTextStamp(encoded), isNull);
+
+      final decoded = SkinSyncSignatureCodec.decodeBytes(encoded);
+      expect(decoded, equals(samplePngBytes));
+
+      const legacyStamp = '/s/ Patient • 2026-06-01T10:30:00';
+      expect(SkinSyncSignatureCodec.isImageDataUri(legacyStamp), isFalse);
+      expect(SkinSyncSignatureCodec.decodeBytes(legacyStamp), isNull);
+      expect(SkinSyncSignatureCodec.hasSignatureValue(legacyStamp), isTrue);
+      expect(
+        SkinSyncSignatureCodec.extractLegacyTextStamp(legacyStamp),
+        equals(legacyStamp),
+      );
+
+      expect(SkinSyncSignatureCodec.decodeBytes('data:image/png;base64,!!!'), isNull);
+      expect(SkinSyncSignatureCodec.hasSignatureValue(''), isFalse);
+    });
+
+    test('FormsValidationEngine accepts base64 PNG signatures regardless of maxLength', () {
+      final field = const FormDynamicFieldModel(
+        id: 'sig_patient',
+        fieldKey: 'patient_signature',
+        type: FormDynamicFieldType.signature,
+        label: 'Patient Signature',
+        isRequired: true,
+        validationRules: FieldValidationRules(maxLength: 50),
+      );
+
+      expect(FormsValidationEngine.validateField(field, ''), isNotNull);
+      final encoded = SkinSyncSignatureCodec.encodePngBytes(samplePngBytes);
+      expect(encoded.length, greaterThan(50));
+      expect(FormsValidationEngine.validateField(field, encoded), isNull);
+    });
+
+    testWidgets(
+      'SkinSyncSignaturePadField opens SfSignaturePad modal, previews PNG, clears, and respects readOnly',
+      (tester) async {
+        tester.view.physicalSize = const Size(900, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final field = const FormDynamicFieldModel(
+          id: 'sig_provider',
+          fieldKey: 'provider_signature',
+          type: FormDynamicFieldType.signature,
+          label: 'Provider Signature',
+          signerRole: FormSignerRole.provider,
+          isRequired: true,
+        );
+
+        dynamic latestValue;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: SkinSyncSignaturePadField(
+                  field: field,
+                  value: '',
+                  onChanged: (v) => latestValue = v,
+                  isReadOnly: false,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Capture Signature'), findsOneWidget);
+        expect(
+          find.text('Tap here to sign (Provider / Practitioner)'),
+          findsOneWidget,
+        );
+
+        // Tap Capture Signature -> opens Syncfusion SfSignaturePad dialog
+        await tester.tap(find.text('Capture Signature'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(SfSignaturePad), findsOneWidget);
+        expect(find.text('Apply Signature'), findsOneWidget);
+
+        // Dismiss dialog
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.byType(SfSignaturePad), findsNothing);
+
+        // Render with signed PNG data URI -> shows Image preview + Re-Sign + Clear
+        final encoded = SkinSyncSignatureCodec.encodePngBytes(samplePngBytes);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: SkinSyncSignaturePadField(
+                  field: field,
+                  value: encoded,
+                  onChanged: (v) => latestValue = v,
+                  isReadOnly: false,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(Image), findsOneWidget);
+        expect(find.text('Handwritten'), findsOneWidget);
+        expect(find.text('Re-Sign'), findsOneWidget);
+        expect(find.text('Clear'), findsOneWidget);
+
+        await tester.tap(find.text('Clear'));
+        await tester.pump();
+        expect(latestValue, equals(''));
+
+        // Read-only mode hides action buttons
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: SkinSyncSignaturePadField(
+                  field: field,
+                  value: encoded,
+                  onChanged: (v) => latestValue = v,
+                  isReadOnly: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(Image), findsOneWidget);
+        expect(find.text('Re-Sign'), findsNothing);
+        expect(find.text('Clear'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'SkinSyncSignatureCaptureSheet opens as compact bottom sheet on mobile screens without overflow',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 780);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final field = const FormDynamicFieldModel(
+          id: 'sig_patient_mobile',
+          fieldKey: 'patient_signature',
+          type: FormDynamicFieldType.signature,
+          label: 'Patient Electronic Signature',
+          signerRole: FormSignerRole.patient,
+          isRequired: true,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: SkinSyncSignaturePadField(
+                  field: field,
+                  value: '',
+                  onChanged: (_) {},
+                  isReadOnly: false,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Capture Signature'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(SfSignaturePad), findsOneWidget);
+        expect(find.text('Clear Signature'), findsOneWidget);
+        expect(find.text('Apply Signature'), findsOneWidget);
+
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.byType(SfSignaturePad), findsNothing);
+      },
+    );
+
+    test(
+      'MedSpaPdfGenerator embeds real PNG signature images for patient, provider, and clinic witness roles',
+      () async {
+        final encodedSig = SkinSyncSignatureCodec.encodePngBytes(
+          samplePngBytes,
+        );
+        final form = const FormDefinitionModel(
+          id: 501,
+          name: 'Multi-Signer Clinical Consent',
+          globalSku: 'SS-022',
+          version: 'v2.0',
+          sections: <FormSectionModel>[
+            FormSectionModel(
+              id: 'sec_sigs',
+              title: 'Signatures',
+              fields: <FormDynamicFieldModel>[
+                FormDynamicFieldModel(
+                  id: 'f_patient_sig',
+                  fieldKey: 'patient_signature',
+                  type: FormDynamicFieldType.signature,
+                  label: 'Patient Electronic Signature',
+                  signerRole: FormSignerRole.patient,
+                  isRequired: true,
+                ),
+                FormDynamicFieldModel(
+                  id: 'f_provider_sig',
+                  fieldKey: 'provider_signature',
+                  type: FormDynamicFieldType.signature,
+                  label: 'Provider Signature',
+                  signerRole: FormSignerRole.provider,
+                  isRequired: true,
+                ),
+                FormDynamicFieldModel(
+                  id: 'f_witness_sig',
+                  fieldKey: 'witness_signature',
+                  type: FormDynamicFieldType.signature,
+                  label: 'Clinic Witness Signature',
+                  signerRole: FormSignerRole.clinicWitness,
+                ),
+              ],
+            ),
+          ],
+        );
+
+        final submission = FormSubmissionModel(
+          submissionId: 'sub_501',
+          templateId: 501,
+          templateVersion: 'v2.0',
+          status: FormSubmissionStatus.signed,
+          responses: <String, dynamic>{
+            'patient_signature': encodedSig,
+            'provider_signature': encodedSig,
+            'witness_signature': '/s/ Clinic Witness • 2026-06-01T12:00:00',
+          },
+          signatures: <String, String>{
+            'patient': encodedSig,
+            'patient_signature': encodedSig,
+            'provider': encodedSig,
+            'provider_signature': encodedSig,
+            'clinic_witness': '/s/ Clinic Witness • 2026-06-01T12:00:00',
+          },
+        );
+
+        final pdfBytes = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: form,
+          submission: submission,
+          formContext: FormsBindingRegistry.samplePreviewContext(),
+        );
+
+        expect(pdfBytes.length, greaterThan(1000));
+        expect(String.fromCharCodes(pdfBytes.take(5)), equals('%PDF-'));
       },
     );
   });

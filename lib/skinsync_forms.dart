@@ -28,6 +28,7 @@ export 'widgets/form_builder.dart';
 export 'widgets/form_builder_inspector.dart';
 export 'widgets/form_preview_view.dart';
 export 'widgets/signed_pdf_viewer.dart';
+export 'widgets/signature_pad_field.dart';
 export 'widgets/form_contract_dialogs.dart';
 export 'widgets/widgets_registry.dart';
 
