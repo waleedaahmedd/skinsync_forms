@@ -78,6 +78,8 @@ class FormContextHolder {
       'treatment_name': ['name', 'treatmentName'],
       'logo': ['logo_url', 'logoUrl', 'clinic_logo', 'clinic_image', 'image'],
       'logo_url': ['logo', 'logoUrl', 'clinic_logo', 'clinic_image', 'image'],
+      'credentials': ['role', 'qualifications', 'title', 'specialization'],
+      'role': ['credentials', 'title', 'specialization'],
     };
 
     for (final alias in aliases[remainingParts] ?? const <String>[]) {

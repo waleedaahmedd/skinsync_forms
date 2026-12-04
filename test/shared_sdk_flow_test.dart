@@ -15,18 +15,21 @@ Widget _wrapDesktop(Widget child) {
 
 void main() {
   group('SkinSync Forms Shared SDK End-to-End Flow', () {
-    test('Curated catalog, importer & contract validator cover all 4 form_templates/', () {
+    test('Curated catalog, importer & contract validator cover all 7 form_templates/', () {
       final files = <String>[
         '../form_templates/SS-018_Privacy_Notice_and_Communication_Preferences_v1.0.md',
         '../form_templates/SS-021_Clinic_Telemedicine_Consent_v1.0.md',
         '../form_templates/SS-022_Clinical_Photo_and_Video_Consent_v1.0.md',
+        '../form_templates/SS-024_Appointment_Treatment_Consent_v1.1.md',
+        '../form_templates/SS-025_Provider_Pretreatment_Confirmation_v1.1.md',
         '../form_templates/SS-029_Appointment_Payment_Authorization_v1.1.md',
+        '../form_templates/SS-030_Post-Treatment_Packet_v1.1.md',
       ];
 
       expect(FormWidgetLibraryCategory.values.length, 6);
-      expect(FormWidgetLibraryCatalog.allWidgets.length, 29);
-      expect(FormWidgetLibraryCatalog.templateBindingKeys.length, 21);
-      expect(FormWidgetLibraryCatalog.templateBindingNamespaces.length, 4);
+      expect(FormWidgetLibraryCatalog.allWidgets.length, 30);
+      expect(FormWidgetLibraryCatalog.templateBindingKeys.length, 45);
+      expect(FormWidgetLibraryCatalog.templateBindingNamespaces.length, 5);
 
       final sampleCtx = FormsBindingRegistry.samplePreviewContext();
       for (final key in FormWidgetLibraryCatalog.templateBindingKeys) {
@@ -83,7 +86,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Starter section auto-created with Clinic Legal Name + Patient Full Name
-      expect(find.text('Widget Library (29)'), findsOneWidget);
+      expect(find.text('Widget Library (30)'), findsOneWidget);
       expect(find.text('Clinic & Patient Identity'), findsWidgets);
 
       // Add a Short Text Field from the left palette
@@ -238,5 +241,379 @@ void main() {
       expect(find.text('Print'), findsOneWidget);
       expect(find.text('Share PDF'), findsOneWidget);
     });
+
+    testWidgets(
+      'SS-030 Post-Treatment Packet renders patient vs clinic views and generates role-filtered signature-free PDFs',
+      (tester) async {
+        tester.view.physicalSize = const Size(500, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final file = File(
+          '../form_templates/SS-030_Post-Treatment_Packet_v1.1.md',
+        );
+        expect(file.existsSync(), isTrue);
+
+        final parsed = FormSchemaJsonImporter.parse(file.readAsStringSync());
+        expect(parsed.globalSku, 'SS-030');
+        expect(parsed.version, 'v1.1');
+        expect(parsed.sections.length, 4);
+        expect(FormContractValidator.validate(parsed), isEmpty);
+
+        // JSON roundtrip fidelity
+        final roundtripped = FormDefinitionModel.fromJson(parsed.toJson());
+        expect(roundtripped.fieldCount, parsed.fieldCount);
+        expect(
+          roundtripped.sections[1].fields.first.tableConfig?.columns.length,
+          3,
+        );
+        expect(
+          roundtripped.sections[3].fields.first.tableConfig?.rows.length,
+          6,
+        );
+
+        final ctx = FormWidgetLibraryCatalog.sampleFormContext();
+
+        // 1. Patient role view hides Clinic Packet Manifest (Section 4)
+        await tester.pumpWidget(
+          _wrapDesktop(
+            Scaffold(
+              body: SingleChildScrollView(
+                child: SkinSyncFormRenderer(
+                  formDefinition: roundtripped,
+                  formContext: ctx,
+                  audienceRole: FormAudienceRole.patient,
+                  isReadOnly: true,
+                  shrinkWrap: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Identity & Provenance'), findsOneWidget);
+        expect(find.text('Patient Treatment Summary & Invoice'), findsOneWidget);
+        expect(find.text('Frown-line treatment'), findsOneWidget);
+        expect(find.text('Aftercare'), findsOneWidget);
+        expect(find.text('Clinic Packet Manifest (Clinic Copy Only)'), findsNothing);
+
+        // 2. Provider role view shows Clinic Packet Manifest (Section 4)
+        await tester.pumpWidget(
+          _wrapDesktop(
+            Scaffold(
+              body: SingleChildScrollView(
+                child: SkinSyncFormRenderer(
+                  formDefinition: roundtripped,
+                  formContext: ctx,
+                  audienceRole: FormAudienceRole.provider,
+                  isReadOnly: true,
+                  shrinkWrap: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Clinic Packet Manifest (Clinic Copy Only)'),
+          findsOneWidget,
+        );
+        expect(find.text('1. Identity and provenance'), findsOneWidget);
+        expect(find.text('Automated clinic notice'), findsOneWidget);
+
+        // 3. Role-filtered PDF generation (patient PDF smaller than clinic PDF, no signature footer)
+        final submission = FormSubmissionModel(
+          templateId: 30,
+          templateVersion: roundtripped.version,
+          status: FormSubmissionStatus.submitted,
+          responses: const <String, dynamic>{},
+        );
+        final patientPdf = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: roundtripped,
+          submission: submission,
+          formContext: ctx,
+          audienceRole: FormAudienceRole.patient,
+        );
+        final clinicPdf = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: roundtripped,
+          submission: submission,
+          formContext: ctx,
+          audienceRole: FormAudienceRole.provider,
+        );
+        expect(String.fromCharCodes(patientPdf.take(5)), '%PDF-');
+        expect(String.fromCharCodes(clinicPdf.take(5)), '%PDF-');
+        expect(clinicPdf.length, greaterThan(patientPdf.length));
+      },
+    );
+
+    testWidgets(
+      'SS-025 Provider Pretreatment Confirmation hides from patients, enforces conditional branches, and generates valid clinician PDF',
+      (tester) async {
+        tester.view.physicalSize = const Size(500, 1400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final file = File(
+          '../form_templates/SS-025_Provider_Pretreatment_Confirmation_v1.1.md',
+        );
+        expect(file.existsSync(), isTrue);
+
+        final parsed = FormSchemaJsonImporter.parse(file.readAsStringSync());
+        expect(parsed.globalSku, 'SS-025');
+        expect(parsed.version, 'v1.1');
+        expect(parsed.sections.length, 4);
+        expect(FormContractValidator.validate(parsed), isEmpty);
+
+        // JSON roundtrip fidelity
+        final roundtripped = FormDefinitionModel.fromJson(parsed.toJson());
+        expect(roundtripped.fieldCount, parsed.fieldCount);
+        expect(
+          roundtripped.sections[1].fields.first.tableConfig?.rows.length,
+          7,
+        );
+        expect(
+          roundtripped.sections[1].fields[1].attestationConfig?.neverPrecheck,
+          isTrue,
+        );
+        expect(roundtripped.sections[1].fields[2].defaultValue, isNull);
+
+        final ctx = FormWidgetLibraryCatalog.sampleFormContext();
+
+        // 1. Patient role sees nothing (strictly clinician-facing internal form)
+        await tester.pumpWidget(
+          _wrapDesktop(
+            Scaffold(
+              body: SingleChildScrollView(
+                child: SkinSyncFormRenderer(
+                  formDefinition: roundtripped,
+                  formContext: ctx,
+                  audienceRole: FormAudienceRole.patient,
+                  isReadOnly: true,
+                  shrinkWrap: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Appointment & Clinical Provenance'), findsNothing);
+        expect(
+          find.text('Provider Verification & Pretreatment Discussion'),
+          findsNothing,
+        );
+
+        // 2. Provider role sees all 4 sections, resolved summary rows, and hidden conditional branches until selected
+        await tester.pumpWidget(
+          _wrapDesktop(
+            Scaffold(
+              body: SingleChildScrollView(
+                child: SkinSyncFormRenderer(
+                  formDefinition: roundtripped,
+                  formContext: ctx,
+                  audienceRole: FormAudienceRole.provider,
+                  shrinkWrap: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Appointment & Clinical Provenance'), findsOneWidget);
+        expect(
+          find.text('Provider Verification & Pretreatment Discussion'),
+          findsOneWidget,
+        );
+        expect(find.text('Identity and authority'), findsOneWidget);
+        expect(find.text('HU-1042-v1'), findsOneWidget);
+        expect(find.text('Original paper signing date & time'), findsNothing);
+        expect(
+          find.text('Treating Provider Authenticated Signature'),
+          findsNothing,
+        );
+
+        // 3. Conditional PDF generation: electronic-only submission omits external paper fields
+        final electronicPdf = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: roundtripped,
+          submission: FormSubmissionModel(
+            templateId: 25,
+            templateVersion: roundtripped.version,
+            status: FormSubmissionStatus.signed,
+            submittedByRole: FormAudienceRole.provider,
+            responses: const <String, dynamic>{
+              'provider_discussion_note':
+                  'Discussed Botox benefits, risks, alternatives, and resolved health update notes.',
+              'external_paper_consent_used':
+                  'No - Consent signed electronically in SkinSync',
+              'provider_readiness_action': 'Confirm clinical readiness',
+            },
+            signatures: const <String, String>{
+              'provider': 'Dr. Elena Rostova, MD',
+            },
+          ),
+          formContext: ctx,
+          audienceRole: FormAudienceRole.provider,
+        );
+
+        final externalPaperPdf = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: roundtripped,
+          submission: FormSubmissionModel(
+            templateId: 25,
+            templateVersion: roundtripped.version,
+            status: FormSubmissionStatus.signed,
+            submittedByRole: FormAudienceRole.provider,
+            responses: const <String, dynamic>{
+              'provider_discussion_note':
+                  'Discussed Botox benefits, risks, alternatives, and verified paper consent.',
+              'external_paper_consent_used':
+                  'Yes - External paper consent uploaded',
+              'external_consent_original_signed_at': '2026-10-24 13:15',
+              'external_consent_verified_at': '2026-10-24 13:55',
+              'provider_readiness_action': 'Confirm clinical readiness',
+            },
+            signatures: const <String, String>{
+              'provider': 'Dr. Elena Rostova, MD',
+            },
+          ),
+          formContext: ctx,
+          audienceRole: FormAudienceRole.provider,
+        );
+
+        expect(String.fromCharCodes(electronicPdf.take(5)), '%PDF-');
+        expect(String.fromCharCodes(externalPaperPdf.take(5)), '%PDF-');
+        expect(externalPaperPdf.length, greaterThan(electronicPdf.length));
+      },
+    );
+
+    testWidgets(
+      'SS-024 Appointment Treatment Consent parses cleanly, enforces Accept vs Request changes branching, and generates valid PDFs',
+      (tester) async {
+        tester.view.physicalSize = const Size(500, 1400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final file = File(
+          '../form_templates/SS-024_Appointment_Treatment_Consent_v1.1.md',
+        );
+        expect(file.existsSync(), isTrue);
+
+        final parsed = FormSchemaJsonImporter.parse(file.readAsStringSync());
+        expect(parsed.globalSku, 'SS-024');
+        expect(parsed.version, 'v1.1');
+        expect(parsed.sections.length, 4);
+        expect(FormContractValidator.validate(parsed), isEmpty);
+
+        // JSON roundtrip fidelity
+        final roundtripped = FormDefinitionModel.fromJson(parsed.toJson());
+        expect(roundtripped.fieldCount, parsed.fieldCount);
+        expect(
+          roundtripped.sections[1].fields.first.tableConfig?.columns.length,
+          3,
+        );
+        expect(
+          roundtripped.sections[2].fields.first.tableConfig?.rows.length,
+          4,
+        );
+
+        final ctx = FormWidgetLibraryCatalog.sampleFormContext();
+
+        // 1. Default / Accept view renders scope table, 4 disclosures, attestations, and signature
+        await tester.pumpWidget(
+          _wrapDesktop(
+            Scaffold(
+              body: SingleChildScrollView(
+                child: SkinSyncFormRenderer(
+                  formDefinition: roundtripped,
+                  formContext: ctx,
+                  audienceRole: FormAudienceRole.patient,
+                  initialValues: const <String, dynamic>{
+                    'form.consent_action': 'Accept entire package and sign',
+                  },
+                  shrinkWrap: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Appointment & Scope Details'), findsOneWidget);
+        expect(find.text('Proposed Treatment Scope'), findsOneWidget);
+        expect(
+          find.text('Botox Cosmetic treatment - Frown lines'),
+          findsOneWidget,
+        );
+        expect(find.text('Benefits / limitations'), findsOneWidget);
+        expect(find.byType(SkinSyncSignaturePadField), findsOneWidget);
+        expect(
+          find.textContaining('Requested changes or questions for your provider'),
+          findsNothing,
+        );
+
+        // 2. Selecting "Request changes" hides signature/attestations and shows revision request note
+        final requestChangesOption = find.text('Request changes');
+        await tester.ensureVisible(requestChangesOption);
+        await tester.tap(requestChangesOption);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Scope Revision Required'), findsOneWidget);
+        expect(
+          find.textContaining('Requested changes or questions for your provider'),
+          findsOneWidget,
+        );
+        expect(find.byType(SkinSyncSignaturePadField), findsNothing);
+
+        // 3. Valid PDF generation for signed acceptance & change-request submissions
+        final acceptedPdf = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: roundtripped,
+          submission: FormSubmissionModel(
+            templateId: 24,
+            templateVersion: roundtripped.version,
+            status: FormSubmissionStatus.signed,
+            submittedByRole: FormAudienceRole.patient,
+            responses: const <String, dynamic>{
+              'form.consent_action': 'Accept entire package and sign',
+              'form.consent_attestations': <String>[
+                'I reviewed the complete appointment scope and applicable treatment information.',
+                'I understand I can ask questions and discuss alternatives before treatment.',
+                'I understand changes to the agreed scope require review and updated approval.',
+                'I intend my electronic signature to record my acceptance of this appointment package.',
+              ],
+            },
+            signatures: const <String, String>{'patient': 'Sarah Johnson'},
+          ),
+          formContext: ctx,
+          audienceRole: FormAudienceRole.patient,
+        );
+
+        final changeRequestPdf = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: roundtripped,
+          submission: FormSubmissionModel(
+            templateId: 24,
+            templateVersion: roundtripped.version,
+            status: FormSubmissionStatus.submitted,
+            submittedByRole: FormAudienceRole.patient,
+            responses: const <String, dynamic>{
+              'form.consent_action': 'Request changes',
+              'form.requested_changes_note':
+                  'Please remove the additional brow area and keep frown lines only.',
+            },
+          ),
+          formContext: ctx,
+          audienceRole: FormAudienceRole.patient,
+        );
+
+        expect(String.fromCharCodes(acceptedPdf.take(5)), '%PDF-');
+        expect(String.fromCharCodes(changeRequestPdf.take(5)), '%PDF-');
+        expect(acceptedPdf.length, greaterThan(1000));
+        expect(changeRequestPdf.length, greaterThan(1000));
+      },
+    );
   });
 }

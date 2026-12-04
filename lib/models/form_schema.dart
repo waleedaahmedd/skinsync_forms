@@ -953,6 +953,11 @@ enum PatientProfileKey {
 
   // 3. Provider / Practitioner Entity (provider.* & doctor.*)
   providerId('provider.id', 'Provider: Unique ID', 'Provider'),
+  providerCredentials(
+    'provider.credentials',
+    'Provider: Role & Credentials',
+    'Provider',
+  ),
   doctorName('doctor.name', 'Provider: Full Name', 'Provider'),
   doctorRole('doctor.role', 'Provider: Clinical Role', 'Provider'),
   doctorLicenseNumber(
@@ -1054,6 +1059,91 @@ enum PatientProfileKey {
   appointmentPackageVersion(
     'appointment.package_version',
     'Appointment: Package Version',
+    'Appointment',
+  ),
+  appointmentCompletedAt(
+    'appointment.completed_at',
+    'Appointment: Actual Completion Date & Time',
+    'Appointment',
+  ),
+  appointmentTreatmentRecordId(
+    'appointment.treatment_record_id',
+    'Appointment: Finalized Treatment Record ID',
+    'Appointment',
+  ),
+  appointmentPacketVersion(
+    'appointment.packet_version',
+    'Appointment: Post-Treatment Packet Version',
+    'Appointment',
+  ),
+  appointmentAftercareInstructions(
+    'appointment.aftercare_instructions',
+    'Appointment: Delivered Aftercare Instructions',
+    'Appointment',
+  ),
+  appointmentAftercareVersion(
+    'appointment.aftercare_version',
+    'Appointment: Aftercare Instruction Version',
+    'Appointment',
+  ),
+  appointmentClinicPacketStatus(
+    'appointment.clinic_packet_status',
+    'Appointment: Clinic Packet Delivery Status',
+    'Appointment',
+  ),
+  appointmentEhrUploadConfirmation(
+    'appointment.ehr_upload_confirmation',
+    'Appointment: External EHR Upload Confirmation',
+    'Appointment',
+  ),
+  appointmentHealthUpdateVersion(
+    'appointment.health_update_version',
+    'Appointment: Health Update Version',
+    'Appointment',
+  ),
+  appointmentHealthUpdateSubmittedAt(
+    'appointment.health_update_submitted_at',
+    'Appointment: Health Update Submitted Timestamp',
+    'Appointment',
+  ),
+  appointmentScopeSummary(
+    'appointment.scope_summary',
+    'Appointment: Approved Treatment Scope Summary',
+    'Appointment',
+  ),
+  appointmentConsentVersion(
+    'appointment.consent_version',
+    'Appointment: Signed Consent Version',
+    'Appointment',
+  ),
+  appointmentScheduledAt(
+    'appointment.scheduled_at',
+    'Appointment: Scheduled Date & Time',
+    'Appointment',
+  ),
+  appointmentTreatmentScopeDescription(
+    'appointment.treatment_scope_description',
+    'Appointment: Treatment Scope & Included Service Narrative',
+    'Appointment',
+  ),
+  appointmentDisclosureBenefitsLimitations(
+    'appointment.disclosure_benefits_limitations',
+    'Appointment: Benefits & Limitations Disclosure',
+    'Appointment',
+  ),
+  appointmentDisclosureRisksAlternatives(
+    'appointment.disclosure_risks_alternatives',
+    'Appointment: Risks & Alternatives Disclosure',
+    'Appointment',
+  ),
+  appointmentDisclosurePatientSpecific(
+    'appointment.disclosure_patient_specific',
+    'Appointment: Patient-Specific Matters Disclosure',
+    'Appointment',
+  ),
+  appointmentDisclosurePreparationAftercare(
+    'appointment.disclosure_preparation_aftercare',
+    'Appointment: Preparation & Aftercare Disclosure',
     'Appointment',
   ),
 
@@ -1181,6 +1271,12 @@ enum PatientProfileKey {
   ),
   amountPaid('payment.amount_paid', 'Payment: Amount Paid', 'Financials'),
   payable('payment.payable', 'Payment: Total Payable', 'Financials'),
+  totalCharges('payment.total_charges', 'Payment: Total Charges', 'Financials'),
+  remainingBalance(
+    'payment.remaining_balance',
+    'Payment: Remaining Balance',
+    'Financials',
+  ),
   discount('payment.discount', 'Payment: Discount', 'Financials'),
   paymentDepositCreditApplied(
     'payment.deposit_credit_applied',
@@ -1321,6 +1417,8 @@ enum PatientProfileKey {
         return 'Glogau Type II Dynamic Facial Rhytids suitable for Neurotoxin';
       case PatientProfileKey.providerId:
         return 'PRV-2026-008';
+      case PatientProfileKey.providerCredentials:
+        return 'MD, Board-Certified Dermatologist';
       case PatientProfileKey.doctorName:
         return 'Dr. Jessica Taylor, M.D.';
       case PatientProfileKey.doctorRole:
@@ -1383,6 +1481,40 @@ enum PatientProfileKey {
         return 'v3';
       case PatientProfileKey.appointmentPackageVersion:
         return 'v3';
+      case PatientProfileKey.appointmentCompletedAt:
+        return 'Oct 24, 2026 2:15 PM';
+      case PatientProfileKey.appointmentTreatmentRecordId:
+        return 'TR-1042-v1';
+      case PatientProfileKey.appointmentPacketVersion:
+        return 'PKT-1042-v1';
+      case PatientProfileKey.appointmentAftercareInstructions:
+        return 'Avoid rubbing or massaging the treated area for 24 hours. Remain upright for 4 hours and avoid strenuous exercise today. Contact the clinic immediately if you experience unexpected swelling, vision changes, or signs of infection.';
+      case PatientProfileKey.appointmentAftercareVersion:
+        return 'Aftercare v1.1';
+      case PatientProfileKey.appointmentClinicPacketStatus:
+        return 'Notified > Downloaded > External EHR upload confirmed';
+      case PatientProfileKey.appointmentEhrUploadConfirmation:
+        return 'Dr. Alex Morgan / 2026-10-24 14:35 / EHR-REF-1042';
+      case PatientProfileKey.appointmentHealthUpdateVersion:
+        return 'HU-1042-v1';
+      case PatientProfileKey.appointmentHealthUpdateSubmittedAt:
+        return 'Oct 24, 2026 1:40 PM';
+      case PatientProfileKey.appointmentScopeSummary:
+        return 'Frown-line treatment using Botox Cosmetic, 20 units, at \$280.00';
+      case PatientProfileKey.appointmentConsentVersion:
+        return 'Consent v1.1';
+      case PatientProfileKey.appointmentScheduledAt:
+        return 'Nov 5, 2026 10:00 AM';
+      case PatientProfileKey.appointmentTreatmentScopeDescription:
+        return 'The proposed treatment is intended to temporarily improve the appearance of the selected facial lines. The included service is the treatment appointment and one follow-up assessment within 14 days. Additional injections are excluded unless separately approved.';
+      case PatientProfileKey.appointmentDisclosureBenefitsLimitations:
+        return 'Temporary softening of dynamic glabellar lines typically develops within 3-7 days, peaks around 14 days, and lasts approximately 3-4 months. Individual results vary and a particular outcome is not guaranteed.';
+      case PatientProfileKey.appointmentDisclosureRisksAlternatives:
+        return 'Material risks include bruising, swelling, redness, tenderness, headache, asymmetry, eyelid or brow ptosis, and rare allergic or distant spread reactions. Alternatives include no treatment, topical skincare, or alternative neuromodulators.';
+      case PatientProfileKey.appointmentDisclosurePatientSpecific:
+        return 'No contraindications identified during provider assessment; baseline facial symmetry and dosing plan reviewed with patient.';
+      case PatientProfileKey.appointmentDisclosurePreparationAftercare:
+        return 'Avoid blood-thinning supplements if cleared by your physician before treatment. Remain upright for 4 hours and avoid rubbing the treated area or strenuous exercise for 24 hours. Contact the clinic or seek urgent care for vision changes, breathing difficulty, or severe swelling.';
       case PatientProfileKey.treatmentId:
         return 'TRT-101';
       case PatientProfileKey.treatmentCategoryId:
@@ -1446,9 +1578,13 @@ enum PatientProfileKey {
       case PatientProfileKey.paymentStatus:
         return 'Paid';
       case PatientProfileKey.amountPaid:
-        return '\$405';
+        return '\$280.00';
       case PatientProfileKey.payable:
-        return '\$450';
+        return '\$280.00';
+      case PatientProfileKey.totalCharges:
+        return '\$280.00';
+      case PatientProfileKey.remainingBalance:
+        return '\$0.00';
       case PatientProfileKey.discount:
         return '10%';
       case PatientProfileKey.paymentDepositCreditApplied:
@@ -1899,6 +2035,148 @@ class PolicyDisclosureConfig {
       requireAcknowledgment:
           requireAcknowledgment ?? this.requireAcknowledgment,
       acknowledgmentLabel: acknowledgmentLabel ?? this.acknowledgmentLabel,
+    );
+  }
+}
+
+/// Column descriptor for a structured [DataTableConfig].
+class DataTableColumnSpec {
+  const DataTableColumnSpec({
+    required this.key,
+    required this.header,
+    this.flex = 1,
+    this.align = 'left',
+  });
+
+  factory DataTableColumnSpec.fromJson(Map<String, dynamic> json) {
+    return DataTableColumnSpec(
+      key: json['key']?.toString() ?? 'col',
+      header: json['header']?.toString() ?? '',
+      flex: (json['flex'] as num?)?.toInt() ?? 1,
+      align: json['align']?.toString().toLowerCase() ?? 'left',
+    );
+  }
+
+  final String key;
+  final String header;
+  final int flex;
+  final String align;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'key': key,
+    'header': header,
+    if (flex != 1) 'flex': flex,
+    if (align != 'left') 'align': align,
+  };
+}
+
+/// Row entry for a structured [DataTableConfig].
+/// Cell strings support full `{{token}}` interpolation at runtime.
+class DataTableRowSpec {
+  const DataTableRowSpec({
+    required this.id,
+    required this.cells,
+    this.isSummary = false,
+    this.isHighlighted = false,
+  });
+
+  factory DataTableRowSpec.fromJson(Map<String, dynamic> json) {
+    final rawCells = json['cells'] as List<dynamic>? ?? const <dynamic>[];
+    return DataTableRowSpec(
+      id: json['id']?.toString() ?? 'row_1',
+      cells: rawCells.map((e) => e?.toString() ?? '').toList(),
+      isSummary:
+          json['is_summary'] as bool? ?? json['isSummary'] as bool? ?? false,
+      isHighlighted:
+          json['is_highlighted'] as bool? ??
+          json['isHighlighted'] as bool? ??
+          false,
+    );
+  }
+
+  final String id;
+  final List<String> cells;
+  final bool isSummary;
+  final bool isHighlighted;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'id': id,
+    'cells': cells,
+    if (isSummary) 'is_summary': isSummary,
+    if (isHighlighted) 'is_highlighted': isHighlighted,
+  };
+}
+
+/// Reusable configuration for `FormDynamicFieldType.dynamicDataTable`.
+///
+/// Renders structured multi-column tables (e.g. completed-treatment invoices,
+/// clinic packet manifests, clinical summaries) consistently across the Form
+/// Renderer, App Preview, and A4 PDF Generator.
+class DataTableConfig {
+  const DataTableConfig({
+    this.columns = const <DataTableColumnSpec>[],
+    this.rows = const <DataTableRowSpec>[],
+    this.dynamicRowsSourceKey,
+    this.showHeaderRow = true,
+    this.emptyMessage = 'No records available.',
+  });
+
+  factory DataTableConfig.fromJson(Map<String, dynamic> json) {
+    final rawCols = json['columns'] as List<dynamic>? ?? const <dynamic>[];
+    final rawRows = json['rows'] as List<dynamic>? ?? const <dynamic>[];
+    return DataTableConfig(
+      columns: rawCols
+          .whereType<Map<String, dynamic>>()
+          .map(DataTableColumnSpec.fromJson)
+          .toList(),
+      rows: rawRows
+          .whereType<Map<String, dynamic>>()
+          .map(DataTableRowSpec.fromJson)
+          .toList(),
+      dynamicRowsSourceKey:
+          (json['dynamic_rows_source_key'] ?? json['dynamicRowsSourceKey'])
+              ?.toString(),
+      showHeaderRow:
+          json['show_header_row'] as bool? ??
+          json['showHeaderRow'] as bool? ??
+          true,
+      emptyMessage:
+          (json['empty_message'] ?? json['emptyMessage'])?.toString() ??
+          'No records available.',
+    );
+  }
+
+  final List<DataTableColumnSpec> columns;
+  final List<DataTableRowSpec> rows;
+  final String? dynamicRowsSourceKey;
+  final bool showHeaderRow;
+  final String emptyMessage;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'columns': columns.map((e) => e.toJson()).toList(),
+    'rows': rows.map((e) => e.toJson()).toList(),
+    if (dynamicRowsSourceKey != null && dynamicRowsSourceKey!.trim().isNotEmpty)
+      'dynamic_rows_source_key': dynamicRowsSourceKey,
+    if (!showHeaderRow) 'show_header_row': showHeaderRow,
+    if (emptyMessage != 'No records available.') 'empty_message': emptyMessage,
+  };
+
+  DataTableConfig copyWith({
+    List<DataTableColumnSpec>? columns,
+    List<DataTableRowSpec>? rows,
+    String? dynamicRowsSourceKey,
+    bool? showHeaderRow,
+    String? emptyMessage,
+    bool clearDynamicRowsSourceKey = false,
+  }) {
+    return DataTableConfig(
+      columns: columns ?? this.columns,
+      rows: rows ?? this.rows,
+      dynamicRowsSourceKey: clearDynamicRowsSourceKey
+          ? null
+          : (dynamicRowsSourceKey ?? this.dynamicRowsSourceKey),
+      showHeaderRow: showHeaderRow ?? this.showHeaderRow,
+      emptyMessage: emptyMessage ?? this.emptyMessage,
     );
   }
 }
@@ -2611,6 +2889,7 @@ class FormDynamicFieldModel {
     this.paymentAuthConfig,
     this.policyConfig,
     this.attestationConfig,
+    this.tableConfig,
     this.rolePermissions = const FieldRolePermissions(),
     this.validationRules,
     ConditionalVisibilityRule? visibility,
@@ -2698,6 +2977,13 @@ class FormDynamicFieldModel {
                   as Map<String, dynamic>,
             )
           : null,
+      tableConfig:
+          (json['table_config'] ?? json['tableConfig']) is Map<String, dynamic>
+          ? DataTableConfig.fromJson(
+              (json['table_config'] ?? json['tableConfig'])
+                  as Map<String, dynamic>,
+            )
+          : null,
       rolePermissions: json['role_permissions'] is Map<String, dynamic>
           ? FieldRolePermissions.fromJson(
               json['role_permissions'] as Map<String, dynamic>,
@@ -2756,6 +3042,7 @@ class FormDynamicFieldModel {
   final PaymentAuthorizationConfig? paymentAuthConfig;
   final PolicyDisclosureConfig? policyConfig;
   final AttestationCheckboxesConfig? attestationConfig;
+  final DataTableConfig? tableConfig;
   final FieldRolePermissions rolePermissions;
   final FieldValidationRules? validationRules;
   final ConditionalVisibilityRule? visibility;
@@ -2844,6 +3131,7 @@ class FormDynamicFieldModel {
       if (policyConfig != null) 'policy_config': policyConfig!.toJson(),
       if (attestationConfig != null)
         'attestation_config': attestationConfig!.toJson(),
+      if (tableConfig != null) 'table_config': tableConfig!.toJson(),
       'role_permissions': rolePermissions.toJson(),
       if (validationRules != null && validationRules!.hasAnyRule)
         'validation_rules': validationRules!.toJson(),
@@ -2879,6 +3167,7 @@ class FormDynamicFieldModel {
     PaymentAuthorizationConfig? paymentAuthConfig,
     PolicyDisclosureConfig? policyConfig,
     AttestationCheckboxesConfig? attestationConfig,
+    DataTableConfig? tableConfig,
     FieldRolePermissions? rolePermissions,
     FieldValidationRules? validationRules,
     ConditionalVisibilityRule? visibility,
@@ -2893,6 +3182,7 @@ class FormDynamicFieldModel {
     bool clearPaymentAuthConfig = false,
     bool clearPolicyConfig = false,
     bool clearAttestationConfig = false,
+    bool clearTableConfig = false,
     bool clearValidationRules = false,
     bool clearVisibility = false,
   }) {
@@ -2924,6 +3214,7 @@ class FormDynamicFieldModel {
       attestationConfig: clearAttestationConfig
           ? null
           : (attestationConfig ?? this.attestationConfig),
+      tableConfig: clearTableConfig ? null : (tableConfig ?? this.tableConfig),
       rolePermissions: rolePermissions ?? this.rolePermissions,
       validationRules: clearValidationRules
           ? null

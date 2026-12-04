@@ -113,6 +113,13 @@ class FormContractValidator {
               'Policy Disclosure widget "${f.label}" (${f.effectiveFieldKey}) is missing a clinic policySourceKey binding.',
             );
           }
+        } else if (f.type == FormDynamicFieldType.dynamicDataTable &&
+            f.tableConfig != null) {
+          if (f.tableConfig!.columns.isEmpty) {
+            issues.add(
+              'Data Table widget "${f.label}" (${f.effectiveFieldKey}) must define at least one column.',
+            );
+          }
         } else if (f.type.isCatalogOrFinancialWidget) {
           final cfg = f.catalogConfig ?? const CatalogWidgetConfig();
           if (cfg.currency.trim().isEmpty) {

@@ -249,6 +249,7 @@ class FormWidgetRendererDispatcher {
           onChanged,
           effectiveReadOnly,
           errorText,
+          formContext,
         );
       case FormDynamicFieldType.sectionHeading:
         return Padding(
@@ -1292,6 +1293,52 @@ class FormWidgetRendererDispatcher {
     );
   }
 
+  static List<DataTableRowSpec> _resolveStructuredTableRows(
+    DataTableConfig cfg,
+    FormContextHolder? formContext,
+  ) {
+    final summaryRows = cfg.rows.where((r) => r.isSummary).toList();
+    final templateDataRows = cfg.rows.where((r) => !r.isSummary).toList();
+
+    List<DataTableRowSpec> resolvedDataRows = templateDataRows;
+    final srcKey = cfg.dynamicRowsSourceKey?.trim();
+    if (srcKey != null && srcKey.isNotEmpty && formContext != null) {
+      final raw = formContext.resolveValue(srcKey);
+      if (raw is List && raw.isNotEmpty) {
+        final mapped = <DataTableRowSpec>[];
+        for (var idx = 0; idx < raw.length; idx++) {
+          final item = raw[idx];
+          if (item is Map) {
+            final cells = cfg.columns.map((col) {
+              final v = item[col.key];
+              if (v != null && v.toString().trim().isNotEmpty) {
+                return v.toString();
+              }
+              return '';
+            }).toList();
+            mapped.add(DataTableRowSpec(id: 'dyn_${idx + 1}', cells: cells));
+          }
+        }
+        if (mapped.isNotEmpty) {
+          resolvedDataRows = mapped;
+        }
+      }
+    }
+
+    return <DataTableRowSpec>[...resolvedDataRows, ...summaryRows];
+  }
+
+  static TextAlign _tableCellTextAlign(String align) {
+    switch (align.toLowerCase()) {
+      case 'right':
+        return TextAlign.right;
+      case 'center':
+        return TextAlign.center;
+      default:
+        return TextAlign.left;
+    }
+  }
+
   static Widget _buildDynamicTableWidget(
     BuildContext context,
     FormDynamicFieldModel field,
@@ -1299,7 +1346,150 @@ class FormWidgetRendererDispatcher {
     ValueChanged<dynamic> onChanged,
     bool isReadOnly,
     String? errorText,
+    FormContextHolder? formContext,
   ) {
+    final tableCfg = field.tableConfig;
+    if (tableCfg != null && tableCfg.columns.isNotEmpty) {
+      final rows = _resolveStructuredTableRows(tableCfg, formContext);
+      final resolvedTitle = _resolveTemplate(field.label, formContext).trim();
+      final resolvedHelp = _resolveTemplate(
+        field.helpText ?? '',
+        formContext,
+      ).trim();
+
+      return Padding(
+        padding: EdgeInsets.only(bottom: context.h(16)),
+        child: Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: CustomColors.white,
+            borderRadius: BorderRadius.circular(context.r(12)),
+            border: Border.all(color: CustomColors.divider),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(context.r(11)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                if (resolvedTitle.isNotEmpty || resolvedHelp.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      context.w(12),
+                      context.h(10),
+                      context.w(12),
+                      context.h(8),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        if (resolvedTitle.isNotEmpty)
+                          Text(
+                            resolvedTitle,
+                            style: CustomFonts.interDarkGrey14w600,
+                          ),
+                        if (resolvedHelp.isNotEmpty) ...<Widget>[
+                          SizedBox(height: context.h(3)),
+                          Text(resolvedHelp, style: CustomFonts.interGrey12w400),
+                        ],
+                      ],
+                    ),
+                  ),
+                if (tableCfg.showHeaderRow)
+                  Container(
+                    width: double.infinity,
+                    color: CustomColors.lightPurple,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: context.w(12),
+                      vertical: context.h(9),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: tableCfg.columns.map((col) {
+                        return Expanded(
+                          flex: col.flex > 0 ? col.flex : 1,
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: context.w(4),
+                            ),
+                            child: Text(
+                              _resolveTemplate(col.header, formContext),
+                              textAlign: _tableCellTextAlign(col.align),
+                              style: CustomFonts.interDarkGrey12w600.copyWith(
+                                color: CustomColors.navy,
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                if (rows.isEmpty)
+                  Padding(
+                    padding: EdgeInsets.all(context.w(12)),
+                    child: Text(
+                      _resolveTemplate(tableCfg.emptyMessage, formContext),
+                      style: CustomFonts.interGrey12w400,
+                    ),
+                  )
+                else
+                  ...rows.asMap().entries.map((entry) {
+                    final row = entry.value;
+                    final bgColor = row.isHighlighted
+                        ? CustomColors.lightPurple.withValues(alpha: 0.45)
+                        : row.isSummary
+                        ? CustomColors.offWhite
+                        : CustomColors.white;
+
+                    return Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: bgColor,
+                        border: const Border(
+                          top: BorderSide(color: CustomColors.divider, width: 0.8),
+                        ),
+                      ),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: context.w(12),
+                        vertical: context.h(9),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: tableCfg.columns.asMap().entries.map((cEntry) {
+                          final cIdx = cEntry.key;
+                          final col = cEntry.value;
+                          final rawCell = cIdx < row.cells.length
+                              ? row.cells[cIdx]
+                              : '';
+                          final resolvedCell = _resolveTemplate(
+                            rawCell,
+                            formContext,
+                          );
+                          return Expanded(
+                            flex: col.flex > 0 ? col.flex : 1,
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: context.w(4),
+                              ),
+                              child: Text(
+                                resolvedCell,
+                                textAlign: _tableCellTextAlign(col.align),
+                                style: (row.isSummary || row.isHighlighted)
+                                    ? CustomFonts.interDarkGrey13w600
+                                    : CustomFonts.interDarkGrey13w400,
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final records = value is List ? value : const <dynamic>[];
     return Padding(
       padding: EdgeInsets.only(bottom: context.h(16)),

@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../bindings/binding_resolver.dart';
+import '../engine/conditional_logic_engine.dart';
+import '../engine/permission_resolver.dart';
 import '../models/form_context.dart';
 import '../models/form_schema.dart';
 import '../models/form_submission.dart';
@@ -489,6 +491,12 @@ class MedSpaPdfGenerator {
       );
     }
 
+    if (field.type == FormDynamicFieldType.dynamicDataTable &&
+        field.tableConfig != null &&
+        field.tableConfig!.columns.isNotEmpty) {
+      return _buildStructuredDataTablePdfWidget(field, formContext);
+    }
+
     if (field.type == FormDynamicFieldType.signature) {
       final parsedLabel = _resolve(field.label, formContext);
       return _buildSignaturePdfBox(
@@ -526,6 +534,139 @@ class MedSpaPdfGenerator {
               (val ?? 'Not answered').toString(),
               style: const pw.TextStyle(fontSize: 10),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static pw.TextAlign _pdfTableAlign(String align) {
+    switch (align.toLowerCase()) {
+      case 'right':
+        return pw.TextAlign.right;
+      case 'center':
+        return pw.TextAlign.center;
+      default:
+        return pw.TextAlign.left;
+    }
+  }
+
+  static pw.Widget _buildStructuredDataTablePdfWidget(
+    FormDynamicFieldModel field,
+    FormContextHolder formContext,
+  ) {
+    final cfg = field.tableConfig!;
+    final summaryRows = cfg.rows.where((r) => r.isSummary).toList();
+    final templateDataRows = cfg.rows.where((r) => !r.isSummary).toList();
+
+    List<DataTableRowSpec> dataRows = templateDataRows;
+    final srcKey = cfg.dynamicRowsSourceKey?.trim();
+    if (srcKey != null && srcKey.isNotEmpty) {
+      final raw = formContext.resolveValue(srcKey);
+      if (raw is List && raw.isNotEmpty) {
+        final mapped = <DataTableRowSpec>[];
+        for (var idx = 0; idx < raw.length; idx++) {
+          final item = raw[idx];
+          if (item is Map) {
+            final cells = cfg.columns.map((col) {
+              final v = item[col.key];
+              return v != null ? v.toString() : '';
+            }).toList();
+            mapped.add(DataTableRowSpec(id: 'dyn_${idx + 1}', cells: cells));
+          }
+        }
+        if (mapped.isNotEmpty) {
+          dataRows = mapped;
+        }
+      }
+    }
+
+    final allRows = <DataTableRowSpec>[...dataRows, ...summaryRows];
+    final columnWidths = <int, pw.TableColumnWidth>{
+      for (var i = 0; i < cfg.columns.length; i++)
+        i: pw.FlexColumnWidth((cfg.columns[i].flex > 0 ? cfg.columns[i].flex : 1).toDouble()),
+    };
+
+    final pdfRows = <pw.TableRow>[
+      if (cfg.showHeaderRow)
+        pw.TableRow(
+          decoration: const pw.BoxDecoration(color: _brandLightPurple),
+          children: cfg.columns
+              .map(
+                (col) => pw.Padding(
+                  padding: const pw.EdgeInsets.all(6),
+                  child: pw.Text(
+                    _resolve(col.header, formContext),
+                    textAlign: _pdfTableAlign(col.align),
+                    style: pw.TextStyle(
+                      fontSize: 9,
+                      fontWeight: pw.FontWeight.bold,
+                      color: _brandNavy,
+                    ),
+                  ),
+                ),
+              )
+              .toList(),
+        ),
+      ...allRows.map(
+        (row) => pw.TableRow(
+          decoration: row.isHighlighted
+              ? const pw.BoxDecoration(color: _brandLightPurple)
+              : row.isSummary
+              ? const pw.BoxDecoration(color: PdfColors.grey100)
+              : null,
+          children: cfg.columns.asMap().entries.map((entry) {
+            final idx = entry.key;
+            final col = entry.value;
+            final rawText = idx < row.cells.length ? row.cells[idx] : '';
+            return pw.Padding(
+              padding: const pw.EdgeInsets.all(6),
+              child: pw.Text(
+                _resolve(rawText, formContext),
+                textAlign: _pdfTableAlign(col.align),
+                style: pw.TextStyle(
+                  fontSize: 9,
+                  fontWeight: (row.isSummary || row.isHighlighted)
+                      ? pw.FontWeight.bold
+                      : pw.FontWeight.normal,
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ),
+    ];
+
+    final parsedTitle = _resolve(field.label, formContext).trim();
+    final parsedHelp = _resolve(field.helpText ?? '', formContext).trim();
+
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(bottom: 10),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          if (parsedTitle.isNotEmpty) ...[
+            pw.Text(
+              parsedTitle,
+              style: pw.TextStyle(
+                fontWeight: pw.FontWeight.bold,
+                fontSize: 10,
+                color: _brandNavy,
+              ),
+            ),
+            pw.SizedBox(height: 3),
+          ],
+          if (parsedHelp.isNotEmpty) ...[
+            pw.Text(
+              parsedHelp,
+              style: const pw.TextStyle(fontSize: 8.5, color: PdfColors.grey700),
+            ),
+            pw.SizedBox(height: 4),
+          ],
+          pw.Table(
+            border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+            columnWidths: columnWidths,
+            children: pdfRows,
           ),
         ],
       ),
@@ -836,6 +977,7 @@ class MedSpaPdfGenerator {
     required FormContextHolder formContext,
     Uint8List? clinicLogoBytes,
     bool includeListingDescription = false,
+    FormAudienceRole? audienceRole,
   }) async {
     final headerData = FormDocumentHeaderData.resolve(formContext);
     final logoImage = await _loadHeaderLogoImage(
@@ -850,6 +992,53 @@ class MedSpaPdfGenerator {
         ? formDefinition.version.trim()
         : 'v1.0';
     final skuLabel = formDefinition.globalSku?.trim();
+
+    final evaluateConditional = submission.responses.isNotEmpty;
+    final visibleSections = formDefinition.sections
+        .where((section) {
+          if (audienceRole != null &&
+              !FormsPermissionResolver.isSectionVisible(
+                section,
+                audienceRole,
+              )) {
+            return false;
+          }
+          if (evaluateConditional &&
+              !FormsConditionalEngine.evaluateVisibility(
+                section.visibility,
+                submission.responses,
+                formContext: formContext,
+              )) {
+            return false;
+          }
+          return true;
+        })
+        .map(
+          (section) => section.copyWith(
+            fields: section.fields.where((f) {
+              if (audienceRole != null &&
+                  !FormsPermissionResolver.isFieldVisible(f, audienceRole)) {
+                return false;
+              }
+              if (evaluateConditional &&
+                  !FormsConditionalEngine.evaluateVisibility(
+                    f.visibility,
+                    submission.responses,
+                    formContext: formContext,
+                  )) {
+                return false;
+              }
+              return true;
+            }).toList(),
+          ),
+        )
+        .toList();
+
+    final hasSignatureSection =
+        submission.signatures.isNotEmpty ||
+        visibleSections.any(
+          (s) => s.fields.any((f) => f.type == FormDynamicFieldType.signature),
+        );
 
     final pdf = pw.Document(
       title: effectiveTitle,
@@ -1069,7 +1258,7 @@ class MedSpaPdfGenerator {
             ),
           ),
           pw.SizedBox(height: 16),
-          ...formDefinition.sections.map((section) {
+          ...visibleSections.map((section) {
             return pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
@@ -1093,14 +1282,16 @@ class MedSpaPdfGenerator {
               ],
             );
           }),
-          pw.SizedBox(height: 20),
-          pw.Header(level: 1, text: 'Signatures & Legal Acknowledgments'),
-          pw.SizedBox(height: 10),
-          ..._buildFooterSignatureBlocks(
-            formDefinition: formDefinition,
-            submission: submission,
-            formContext: formContext,
-          ),
+          if (hasSignatureSection) ...[
+            pw.SizedBox(height: 20),
+            pw.Header(level: 1, text: 'Signatures & Legal Acknowledgments'),
+            pw.SizedBox(height: 10),
+            ..._buildFooterSignatureBlocks(
+              formDefinition: formDefinition.copyWith(sections: visibleSections),
+              submission: submission,
+              formContext: formContext,
+            ),
+          ],
         ],
       ),
     );
@@ -1131,6 +1322,7 @@ extension FormSubmissionResultPdfExtension on FormSubmissionResult {
   Future<Uint8List> generatePdfBytes({
     Uint8List? clinicLogoBytes,
     bool includeListingDescription = false,
+    FormAudienceRole? audienceRole,
   }) {
     return MedSpaPdfGenerator.generateFormPdf(
       formDefinition: formDefinition,
@@ -1138,6 +1330,7 @@ extension FormSubmissionResultPdfExtension on FormSubmissionResult {
       formContext: formContext,
       clinicLogoBytes: clinicLogoBytes,
       includeListingDescription: includeListingDescription,
+      audienceRole: audienceRole,
     );
   }
 }

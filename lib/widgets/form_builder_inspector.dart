@@ -350,6 +350,10 @@ class SkinSyncFormInspector extends StatelessWidget {
         const Divider(height: 24, color: CustomColors.divider),
         _buildPolicyDisclosureEditor(field),
       ],
+      if (field.type == FormDynamicFieldType.dynamicDataTable) ...<Widget>[
+        const Divider(height: 24, color: CustomColors.divider),
+        _buildDataTableEditor(field),
+      ],
       if (field.type == FormDynamicFieldType.signature) ...<Widget>[
         const Divider(height: 24, color: CustomColors.divider),
         _labeledField(
@@ -1033,6 +1037,73 @@ class SkinSyncFormInspector extends StatelessWidget {
           child: Text(
             title,
             style: SkinSyncFormUi.textStyle(size: 13, weight: FontWeight.w600),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDataTableEditor(FormDynamicFieldModel field) {
+    final cfg = field.tableConfig ?? const DataTableConfig();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _sectionHeading(
+          'Structured Table Config',
+          Icons.table_chart_outlined,
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: <Widget>[
+            SkinSyncFormUi.badge(
+              label: '${cfg.columns.length} Columns',
+            ),
+            SkinSyncFormUi.badge(
+              label: '${cfg.rows.length} Rows',
+              background: CustomColors.offWhite,
+              foreground: CustomColors.darkGrey,
+              borderColor: CustomColors.divider,
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _labeledField(
+          label: 'Dynamic Rows Source Key (optional)',
+          child: TextFormField(
+            key: ValueKey<String>('${field.id}_table_src'),
+            initialValue: cfg.dynamicRowsSourceKey ?? '',
+            style: SkinSyncFormUi.textStyle(size: 12.5),
+            decoration: SkinSyncFormUi.inputDecoration(
+              hintText: 'e.g. appointment.completed_treatments',
+            ),
+            onChanged: (val) => onUpdateField(
+              field.copyWith(
+                tableConfig: cfg.copyWith(
+                  dynamicRowsSourceKey: val.trim(),
+                  clearDynamicRowsSourceKey: val.trim().isEmpty,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Material(
+          type: MaterialType.transparency,
+          child: SwitchListTile.adaptive(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              'Show Table Header Row',
+              style: SkinSyncFormUi.textStyle(size: 12),
+            ),
+            value: cfg.showHeaderRow,
+            onChanged: (v) => onUpdateField(
+              field.copyWith(
+                tableConfig: cfg.copyWith(showHeaderRow: v),
+              ),
+            ),
           ),
         ),
       ],

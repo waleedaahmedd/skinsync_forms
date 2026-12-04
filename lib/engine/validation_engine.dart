@@ -9,7 +9,9 @@ class FormsValidationEngine {
     bool forceRequired = false,
   }) {
     if (field.type.isDisplayOnlyLayout ||
-        field.type == FormDynamicFieldType.paymentAuthorizationSummary) {
+        field.type == FormDynamicFieldType.paymentAuthorizationSummary ||
+        (field.type == FormDynamicFieldType.dynamicDataTable &&
+            (field.tableConfig != null || field.isReadOnly))) {
       return null;
     }
 

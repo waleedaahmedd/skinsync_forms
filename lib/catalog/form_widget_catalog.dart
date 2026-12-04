@@ -97,6 +97,7 @@ class FormWidgetBlueprint {
     this.paymentAuthConfig,
     this.policyConfig,
     this.attestationConfig,
+    this.tableConfig,
     this.sectionAction,
   });
 
@@ -125,6 +126,7 @@ class FormWidgetBlueprint {
   final PaymentAuthorizationConfig? paymentAuthConfig;
   final PolicyDisclosureConfig? policyConfig;
   final AttestationCheckboxesConfig? attestationConfig;
+  final DataTableConfig? tableConfig;
   final SectionWidgetAction? sectionAction;
 
   /// Instantiates a [FormDynamicFieldModel] from this widget blueprint.
@@ -182,6 +184,7 @@ class FormWidgetBlueprint {
       paymentAuthConfig: paymentAuthConfig,
       policyConfig: policyConfig,
       attestationConfig: attestationConfig,
+      tableConfig: tableConfig,
       rolePermissions: rolePermissions,
       signerRole: signerRole,
       requireInitials: requireInitials,
@@ -212,6 +215,7 @@ class FormWidgetLibraryCatalog {
       <FormBindingNamespace>[
         FormBindingNamespace.patient,
         FormBindingNamespace.clinic,
+        FormBindingNamespace.provider,
         FormBindingNamespace.appointment,
         FormBindingNamespace.form,
       ];
@@ -234,6 +238,13 @@ class FormWidgetLibraryCatalog {
           group: 'Patient',
           namespace: FormBindingNamespace.patient,
           sampleValue: '+1 (555) 234-5678',
+        ),
+        FormTemplateBindingKey(
+          key: 'patient.date_of_birth',
+          label: 'Patient Date of Birth',
+          group: 'Patient',
+          namespace: FormBindingNamespace.patient,
+          sampleValue: '1990-01-15',
         ),
 
         // Clinic Data
@@ -295,6 +306,22 @@ class FormWidgetLibraryCatalog {
           sampleValue: 'Policy v2.1',
         ),
 
+        // Provider Data
+        FormTemplateBindingKey(
+          key: 'provider.name',
+          label: 'Treating Provider Name',
+          group: 'Provider',
+          namespace: FormBindingNamespace.provider,
+          sampleValue: 'Dr. Alex Morgan',
+        ),
+        FormTemplateBindingKey(
+          key: 'provider.credentials',
+          label: 'Provider Role / Credentials',
+          group: 'Provider',
+          namespace: FormBindingNamespace.provider,
+          sampleValue: 'MD, Board-Certified Dermatologist',
+        ),
+
         // Appointment & Scope Data
         FormTemplateBindingKey(
           key: 'appointment.appointment_key',
@@ -316,6 +343,132 @@ class FormWidgetLibraryCatalog {
           group: 'Appointment',
           namespace: FormBindingNamespace.appointment,
           sampleValue: 'Package v1.1',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.completed_at',
+          label: 'Actual Completion Date & Time',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue: 'Oct 24, 2026 2:15 PM',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.treatment_record_id',
+          label: 'Finalized Treatment Record ID',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue: 'TR-1042-v1',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.packet_version',
+          label: 'Post-Treatment Packet Version',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue: 'PKT-1042-v1',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.aftercare_instructions',
+          label: 'Delivered Aftercare Instructions',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue:
+              'Avoid rubbing or massaging the treated area for 24 hours. Remain upright for 4 hours and avoid strenuous exercise today. Contact the clinic immediately if you experience unexpected swelling, vision changes, or signs of infection.',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.aftercare_version',
+          label: 'Aftercare Instruction Version',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue: 'Aftercare v1.1',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.clinic_packet_status',
+          label: 'Clinic Packet Delivery Status',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue: 'Notified > Downloaded > External EHR upload confirmed',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.ehr_upload_confirmation',
+          label: 'External EHR Upload Confirmation',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue: 'Dr. Alex Morgan / 2026-10-24 14:35 / EHR-REF-1042',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.health_update_version',
+          label: 'Health Update Version',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue: 'HU-1042-v1',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.health_update_submitted_at',
+          label: 'Health Update Submitted Timestamp',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue: 'Oct 24, 2026 1:40 PM',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.scope_summary',
+          label: 'Approved Scope Summary',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue:
+              'Frown-line treatment using Botox Cosmetic, 20 units, at \$280.00',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.consent_version',
+          label: 'Signed Consent Version',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue: 'Consent v1.1',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.scheduled_at',
+          label: 'Appointment Scheduled Date & Time',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue: 'Nov 5, 2026 10:00 AM',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.treatment_scope_description',
+          label: 'Treatment Scope & Included Services',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue:
+              'The proposed treatment is intended to temporarily improve the appearance of the selected facial lines. The included service is the treatment appointment and one follow-up assessment within 14 days. Additional injections are excluded unless separately approved.',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.disclosure_benefits_limitations',
+          label: 'Clinical Disclosure: Benefits & Limitations',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue:
+              'Temporary softening of dynamic glabellar lines typically develops within 3-7 days, peaks around 14 days, and lasts approximately 3-4 months. Individual results vary and a particular outcome is not guaranteed.',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.disclosure_risks_alternatives',
+          label: 'Clinical Disclosure: Risks & Alternatives',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue:
+              'Material risks include bruising, swelling, redness, tenderness, headache, asymmetry, eyelid or brow ptosis, and rare allergic or distant spread reactions. Alternatives include no treatment, topical skincare, or alternative neuromodulators.',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.disclosure_patient_specific',
+          label: 'Clinical Disclosure: Patient-Specific Matters',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue:
+              'No contraindications identified during provider assessment; baseline facial symmetry and dosing plan reviewed with patient.',
+        ),
+        FormTemplateBindingKey(
+          key: 'appointment.disclosure_preparation_aftercare',
+          label: 'Clinical Disclosure: Preparation & Aftercare',
+          group: 'Appointment',
+          namespace: FormBindingNamespace.appointment,
+          sampleValue:
+              'Avoid blood-thinning supplements if cleared by your physician before treatment. Remain upright for 4 hours and avoid rubbing the treated area or strenuous exercise for 24 hours. Contact the clinic or seek urgent care for vision changes, breathing difficulty, or severe swelling.',
         ),
 
         // Payment & Financial Tokens
@@ -339,6 +492,34 @@ class FormWidgetLibraryCatalog {
           group: 'Payment',
           namespace: FormBindingNamespace.form,
           sampleValue: '\$350.00',
+        ),
+        FormTemplateBindingKey(
+          key: 'payment.total_charges',
+          label: 'Total Final Charges',
+          group: 'Payment',
+          namespace: FormBindingNamespace.form,
+          sampleValue: '\$280.00',
+        ),
+        FormTemplateBindingKey(
+          key: 'payment.amount_paid',
+          label: 'Payment Received Amount',
+          group: 'Payment',
+          namespace: FormBindingNamespace.form,
+          sampleValue: '\$280.00',
+        ),
+        FormTemplateBindingKey(
+          key: 'payment.payment_status',
+          label: 'Payment Verification Status',
+          group: 'Payment',
+          namespace: FormBindingNamespace.form,
+          sampleValue: 'verified paid',
+        ),
+        FormTemplateBindingKey(
+          key: 'payment.remaining_balance',
+          label: 'Remaining Balance',
+          group: 'Payment',
+          namespace: FormBindingNamespace.form,
+          sampleValue: '\$0.00',
         ),
         FormTemplateBindingKey(
           key: 'payment.method_summary',
@@ -405,6 +586,7 @@ class FormWidgetLibraryCatalog {
       patientData: <String, dynamic>{
         'full_name': 'Sarah Johnson',
         'phone_number': '+1 (555) 234-5678',
+        'date_of_birth': '1990-01-15',
         'email': 'sarah.johnson@example.com',
       },
       clinicData: <String, dynamic>{
@@ -421,16 +603,61 @@ class FormWidgetLibraryCatalog {
       providerData: <String, dynamic>{
         'name': 'Dr. Elena Rostova, MD',
         'role': 'Board-Certified Dermatologist',
+        'credentials': 'MD, Board-Certified Dermatologist',
       },
       appointmentData: <String, dynamic>{
         'appointment_key': 'APT-2026-08421',
+        'scheduled_at': 'Nov 5, 2026 10:00 AM',
         'approved_scope_version': 'Scope v1.0 (Approved)',
         'package_version': 'Package v1.1',
+        'completed_at': 'Oct 24, 2026 2:15 PM',
+        'treatment_record_id': 'TR-1042-v1',
+        'packet_version': 'PKT-1042-v1',
+        'aftercare_instructions':
+            'Avoid rubbing or massaging the treated area for 24 hours. Remain upright for 4 hours and avoid strenuous exercise today. Contact the clinic immediately if you experience unexpected swelling, vision changes, or signs of infection.',
+        'aftercare_version': 'Aftercare v1.1',
+        'clinic_packet_status':
+            'Notified > Downloaded > External EHR upload confirmed',
+        'ehr_upload_confirmation':
+            'Dr. Elena Rostova, MD / 2026-10-24 14:35 / EHR-REF-1042',
+        'health_update_version': 'HU-1042-v1',
+        'health_update_submitted_at': 'Oct 24, 2026 1:40 PM',
+        'scope_summary':
+            'Frown-line treatment using Botox Cosmetic, 20 units, at \$280.00',
+        'consent_version': 'Consent v1.1',
+        'treatment_scope_description':
+            'The proposed treatment is intended to temporarily improve the appearance of the selected facial lines. The included service is the treatment appointment and one follow-up assessment within 14 days. Additional injections are excluded unless separately approved.',
+        'disclosure_benefits_limitations':
+            'Temporary softening of dynamic glabellar lines typically develops within 3-7 days, peaks around 14 days, and lasts approximately 3-4 months. Individual results vary and a particular outcome is not guaranteed.',
+        'disclosure_risks_alternatives':
+            'Material risks include bruising, swelling, redness, tenderness, headache, asymmetry, eyelid or brow ptosis, and rare allergic or distant spread reactions. Alternatives include no treatment, topical skincare, or alternative neuromodulators.',
+        'disclosure_patient_specific':
+            'No contraindications identified during provider assessment; baseline facial symmetry and dosing plan reviewed with patient.',
+        'disclosure_preparation_aftercare':
+            'Avoid blood-thinning supplements if cleared by your physician before treatment. Remain upright for 4 hours and avoid rubbing the treated area or strenuous exercise for 24 hours. Contact the clinic or seek urgent care for vision changes, breathing difficulty, or severe swelling.',
+        'consent_treatments': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'treatment_area': 'Botox Cosmetic treatment - Frown lines',
+            'product_quantity': 'Botox Cosmetic; 20 units',
+            'agreed_price': '\$14.00/unit (\$280.00 total)',
+          },
+        ],
+        'completed_treatments': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'completed_treatment': 'Frown-line treatment',
+            'actual_product_quantity': 'Botox Cosmetic; 20 units',
+            'charge': '\$280.00',
+          },
+        ],
       },
       paymentData: <String, dynamic>{
         'deposit_credit_applied': '\$0.00',
         'confirmed_charge_amount': '\$280.00',
         'max_hold_amount': '\$350.00',
+        'total_charges': '\$280.00',
+        'amount_paid': '\$280.00',
+        'payment_status': 'verified paid',
+        'remaining_balance': '\$0.00',
         'method_summary': 'Visa ending in 4242',
         'payment_timing': 'Before treatment',
       },
@@ -737,6 +964,36 @@ class FormWidgetLibraryCatalog {
         ],
       ),
       badge: 'Auth Hold',
+    ),
+    FormWidgetBlueprint(
+      id: 'fin_structured_data_table',
+      category: FormWidgetLibraryCategory.appointmentPayment,
+      title: 'Structured Data Table (Invoice / Manifest)',
+      subtitle:
+          'Multi-column table supporting dynamic rows, summary totals & {{tokens}}',
+      icon: Icons.table_chart_outlined,
+      fieldType: FormDynamicFieldType.dynamicDataTable,
+      defaultFieldKey: 'appointment.summary_table',
+      isReadOnly: true,
+      tableConfig: DataTableConfig(
+        columns: <DataTableColumnSpec>[
+          DataTableColumnSpec(key: 'col_1', header: 'Item', flex: 4),
+          DataTableColumnSpec(key: 'col_2', header: 'Details', flex: 4),
+          DataTableColumnSpec(
+            key: 'col_3',
+            header: 'Amount',
+            flex: 2,
+            align: 'right',
+          ),
+        ],
+        rows: <DataTableRowSpec>[
+          DataTableRowSpec(
+            id: 'row_1',
+            cells: <String>['Completed treatment', 'Product / quantity', '\$0.00'],
+          ),
+        ],
+      ),
+      badge: 'Table',
     ),
 
     // =========================================================================

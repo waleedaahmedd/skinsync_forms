@@ -1587,5 +1587,197 @@ void main() {
         expect(String.fromCharCodes(pdfBytes.take(5)), equals('%PDF-'));
       },
     );
+
+    testWidgets(
+      'DataTableConfig renders dynamic rows, summary rows, role-filtered patient vs clinic views, and signature-free PDF',
+      (tester) async {
+        tester.view.physicalSize = const Size(900, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final form = const FormDefinitionModel(
+          id: 530,
+          name: 'Post-Treatment Packet',
+          globalSku: 'SS-030',
+          version: 'v1.1',
+          sections: <FormSectionModel>[
+            FormSectionModel(
+              id: 'sec_invoice',
+              title: 'Completed Treatment & Invoice',
+              fields: <FormDynamicFieldModel>[
+                FormDynamicFieldModel(
+                  id: 'fld_invoice_table',
+                  fieldKey: 'appointment.completed_treatments_invoice',
+                  type: FormDynamicFieldType.dynamicDataTable,
+                  label: 'Completed Treatments',
+                  isReadOnly: true,
+                  tableConfig: DataTableConfig(
+                    dynamicRowsSourceKey: 'appointment.completed_treatments',
+                    columns: <DataTableColumnSpec>[
+                      DataTableColumnSpec(
+                        key: 'completed_treatment',
+                        header: 'Completed treatment',
+                        flex: 4,
+                      ),
+                      DataTableColumnSpec(
+                        key: 'actual_product_quantity',
+                        header: 'Actual product / quantity',
+                        flex: 4,
+                      ),
+                      DataTableColumnSpec(
+                        key: 'charge',
+                        header: 'Charge',
+                        flex: 2,
+                        align: 'right',
+                      ),
+                    ],
+                    rows: <DataTableRowSpec>[
+                      DataTableRowSpec(
+                        id: 'row_fallback',
+                        cells: <String>[
+                          'Fallback treatment',
+                          'Fallback product',
+                          '\$0.00',
+                        ],
+                      ),
+                      DataTableRowSpec(
+                        id: 'row_total',
+                        cells: <String>[
+                          'Total charges',
+                          '',
+                          '{{payment.total_charges}}',
+                        ],
+                        isSummary: true,
+                      ),
+                      DataTableRowSpec(
+                        id: 'row_balance',
+                        cells: <String>[
+                          'Remaining balance',
+                          '',
+                          '{{payment.remaining_balance}}',
+                        ],
+                        isSummary: true,
+                        isHighlighted: true,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            FormSectionModel(
+              id: 'sec_clinic_manifest',
+              title: 'Clinic Packet Manifest',
+              rolePermissions: FieldRolePermissions(
+                visibleTo: <FormAudienceRole>[
+                  FormAudienceRole.provider,
+                  FormAudienceRole.clinicStaff,
+                  FormAudienceRole.clinicAdmin,
+                  FormAudienceRole.superAdmin,
+                ],
+                editableBy: <FormAudienceRole>[
+                  FormAudienceRole.clinicAdmin,
+                  FormAudienceRole.superAdmin,
+                ],
+              ),
+              fields: <FormDynamicFieldModel>[
+                FormDynamicFieldModel(
+                  id: 'fld_manifest',
+                  fieldKey: 'appointment.clinic_manifest',
+                  type: FormDynamicFieldType.dynamicDataTable,
+                  label: 'Manifest',
+                  isReadOnly: true,
+                  tableConfig: DataTableConfig(
+                    columns: <DataTableColumnSpec>[
+                      DataTableColumnSpec(
+                        key: 'section',
+                        header: 'Attachment / section',
+                        flex: 3,
+                      ),
+                      DataTableColumnSpec(
+                        key: 'contents',
+                        header: 'Contents',
+                        flex: 6,
+                      ),
+                    ],
+                    rows: <DataTableRowSpec>[
+                      DataTableRowSpec(
+                        id: 'm1',
+                        cells: <String>[
+                          '1. Identity and provenance',
+                          'Clinic/patient identifiers and packet version.',
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+
+        // Contract validation passes with 0 issues
+        expect(FormContractValidator.validate(form), isEmpty);
+
+        // Roundtrip serialization preserves table_config cleanly
+        final roundtrip = FormDefinitionModel.fromJson(form.toJson());
+        expect(
+          roundtrip.sections.first.fields.first.tableConfig?.columns.length,
+          equals(3),
+        );
+
+        final ctx = FormsBindingRegistry.samplePreviewContext();
+
+        // Patient sees invoice table (dynamic row from context!) and NOT Clinic Manifest
+        await tester.pumpWidget(
+          ScreenUtilPlusInit(
+            designSize: const Size(900, 1200),
+            minTextAdapt: true,
+            builder: (context, child) => MaterialApp(
+              theme: AppTheme.lightTheme(context),
+              home: Scaffold(
+                body: SkinSyncFormRenderer(
+                  formDefinition: roundtrip,
+                  formContext: ctx,
+                  audienceRole: FormAudienceRole.patient,
+                  isReadOnly: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Frown-line treatment'), findsOneWidget);
+        expect(find.text('Botox Cosmetic; 20 units'), findsOneWidget);
+        expect(find.text('Total charges'), findsOneWidget);
+        expect(find.text('Remaining balance'), findsOneWidget);
+        expect(find.text('Clinic Packet Manifest'), findsNothing);
+
+        // Patient-scoped PDF & Clinic-scoped PDF both succeed
+        const submission = FormSubmissionModel(
+          submissionId: 'sub_530',
+          templateId: 530,
+          templateVersion: 'v1.1',
+          status: FormSubmissionStatus.submitted,
+        );
+        final patientPdf = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: roundtrip,
+          submission: submission,
+          formContext: ctx,
+          audienceRole: FormAudienceRole.patient,
+        );
+        final clinicPdf = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: roundtrip,
+          submission: submission,
+          formContext: ctx,
+          audienceRole: FormAudienceRole.clinicAdmin,
+        );
+
+        expect(String.fromCharCodes(patientPdf.take(5)), equals('%PDF-'));
+        expect(String.fromCharCodes(clinicPdf.take(5)), equals('%PDF-'));
+        expect(clinicPdf.length, greaterThan(patientPdf.length));
+      },
+    );
   });
 }
