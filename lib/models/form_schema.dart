@@ -892,13 +892,20 @@ enum PatientProfileKey {
   patientId('patient.id', 'Patient: Unique ID', 'Patient'),
   fullName('patient.full_name', 'Patient: Full Name', 'Patient'),
   firstName('patient.first_name', 'Patient: First Name', 'Patient'),
+  middleInitial('patient.middle_initial', 'Patient: Middle Initial', 'Patient'),
   lastName('patient.last_name', 'Patient: Last Name', 'Patient'),
   dateOfBirth('patient.date_of_birth', 'Patient: Date of Birth', 'Patient'),
   patientAge('patient.age', 'Patient: Age (Derived from DOB)', 'Patient'),
   patientGender('patient.gender', 'Patient: Gender', 'Patient'),
   email('patient.email', 'Patient: Email Address', 'Patient'),
   phoneNumber('patient.phone_number', 'Patient: Phone Number', 'Patient'),
+  homePhone('patient.home_phone', 'Patient: Home Phone', 'Patient'),
+  workPhone('patient.work_phone', 'Patient: Work Phone', 'Patient'),
   address('patient.address', 'Patient: Address', 'Patient'),
+  streetAddress('patient.street_address', 'Patient: Street Address', 'Patient'),
+  city('patient.city', 'Patient: City', 'Patient'),
+  state('patient.state', 'Patient: State', 'Patient'),
+  zip('patient.zip', 'Patient: ZIP / Postal Code', 'Patient'),
   title('patient.title', 'Patient: Title (Mr/Ms/Dr)', 'Patient'),
   location('patient.location', 'Patient: Location/City', 'Patient'),
   country('patient.country', 'Patient: Country', 'Patient'),
@@ -1456,6 +1463,8 @@ enum PatientProfileKey {
         return 'Sarah Johnson';
       case PatientProfileKey.firstName:
         return 'Sarah';
+      case PatientProfileKey.middleInitial:
+        return 'M';
       case PatientProfileKey.lastName:
         return 'Johnson';
       case PatientProfileKey.dateOfBirth:
@@ -1468,10 +1477,22 @@ enum PatientProfileKey {
         return 'sarah.johnson@example.com';
       case PatientProfileKey.phoneNumber:
         return '+1 (555) 234-5678';
+      case PatientProfileKey.homePhone:
+        return '+1 (555) 234-0100';
+      case PatientProfileKey.workPhone:
+        return '+1 (555) 234-0200';
       case PatientProfileKey.address:
         return '742 Evergreen Terrace, Beverly Hills, CA 90210';
+      case PatientProfileKey.streetAddress:
+        return '200 Sample Lane, Apt 4';
+      case PatientProfileKey.city:
+        return 'Chicago';
+      case PatientProfileKey.state:
+        return 'IL';
+      case PatientProfileKey.zip:
+        return '60602';
       case PatientProfileKey.title:
-        return 'Ms.';
+        return 'Ms';
       case PatientProfileKey.location:
         return 'Beverly Hills, CA';
       case PatientProfileKey.country:

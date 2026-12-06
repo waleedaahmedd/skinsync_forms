@@ -684,6 +684,29 @@ class FormWidgetRendererDispatcher {
     );
   }
 
+  static String? _resolveRadioGroupValue(
+    dynamic rawValue,
+    List<String> options,
+  ) {
+    final text = rawValue?.toString().trim();
+    if (text == null || text.isEmpty) return null;
+    if (options.contains(text)) return text;
+    final norm = text.toLowerCase().replaceAll('.', '');
+    for (final opt in options) {
+      final optNorm = opt.trim().toLowerCase().replaceAll('.', '');
+      if (optNorm == norm) return opt;
+    }
+    if ((norm == 'male' || norm == 'm') && options.contains('M')) return 'M';
+    if ((norm == 'female' || norm == 'f') && options.contains('F')) return 'F';
+    if ((norm == 'male' || norm == 'm') && options.contains('Male')) {
+      return 'Male';
+    }
+    if ((norm == 'female' || norm == 'f') && options.contains('Female')) {
+      return 'Female';
+    }
+    return text;
+  }
+
   static Widget _buildRadioGroup(
     BuildContext context,
     FormDynamicFieldModel field,
@@ -696,6 +719,7 @@ class FormWidgetRendererDispatcher {
     final options = field.options.isNotEmpty
         ? field.options
         : <String>['Yes', 'No'];
+    final effectiveGroupValue = _resolveRadioGroupValue(value, options);
 
     return Padding(
       padding: EdgeInsets.only(bottom: context.h(16)),
@@ -704,7 +728,7 @@ class FormWidgetRendererDispatcher {
         child: Material(
           type: MaterialType.transparency,
           child: RadioGroup<String>(
-            groupValue: value?.toString(),
+            groupValue: effectiveGroupValue,
             onChanged: isReadOnly
                 ? (_) {}
                 : (val) {

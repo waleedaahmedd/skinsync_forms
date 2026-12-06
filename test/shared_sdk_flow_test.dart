@@ -15,8 +15,9 @@ Widget _wrapDesktop(Widget child) {
 
 void main() {
   group('SkinSync Forms Shared SDK End-to-End Flow', () {
-    test('Curated catalog, importer & contract validator cover all 11 form_templates/', () {
+    test('Curated catalog, importer & contract validator cover all 12 form_templates/', () {
       final files = <String>[
+        '../form_templates/SS-015_New_Patient_Intake_Form_v1.0.md',
         '../form_templates/SS-017_Consent_to_Electronic_Records_and_Signatures_v1.0.md',
         '../form_templates/SS-018_Privacy_Notice_and_Communication_Preferences_v1.0.md',
         '../form_templates/SS-019_Appointment_Policy_Acknowledgment_v1.0.md',
@@ -32,7 +33,7 @@ void main() {
 
       expect(FormWidgetLibraryCategory.values.length, 6);
       expect(FormWidgetLibraryCatalog.allWidgets.length, 31);
-      expect(FormWidgetLibraryCatalog.templateBindingKeys.length, 63);
+      expect(FormWidgetLibraryCatalog.templateBindingKeys.length, 74);
       expect(FormWidgetLibraryCatalog.templateBindingNamespaces.length, 5);
 
       final sampleCtx = FormsBindingRegistry.samplePreviewContext();
@@ -1182,6 +1183,180 @@ void main() {
         expect(String.fromCharCodes(signedPdfBytes.take(5)), '%PDF-');
         expect(samplePdfBytes.length, greaterThan(400));
         expect(signedPdfBytes.length, greaterThan(600));
+      },
+    );
+
+    testWidgets(
+      'SS-015 New Patient Intake Form parses, normalizes gender/title, applies conditional hiding, enforces staff review role, and generates PDF',
+      (tester) async {
+        tester.view.physicalSize = const Size(1200, 2400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final file = File(
+          '../form_templates/SS-015_New_Patient_Intake_Form_v1.0.md',
+        );
+        expect(file.existsSync(), isTrue);
+
+        final parsed = FormSchemaJsonImporter.parse(file.readAsStringSync());
+        expect(FormContractValidator.validate(parsed), isEmpty);
+        expect(parsed.globalSku, 'SS-015');
+        expect(parsed.version, 'v1.0');
+        expect(parsed.submitLabel, 'Submit Intake Form');
+        expect(parsed.sections.length, 14);
+
+        final roundtripped = FormDefinitionModel.fromJson(parsed.toJson());
+        expect(
+          roundtripped.sections.expand((s) => s.fields).length,
+          parsed.sections.expand((s) => s.fields).length,
+        );
+
+        // Staff reviewer field is read-only for patient, editable for provider
+        final staffField = roundtripped.sections
+            .expand((s) => s.fields)
+            .firstWhere((f) => f.id == 'fld_reviewed_by_staff');
+        expect(
+          FormsPermissionResolver.canEditField(
+            staffField,
+            FormAudienceRole.patient,
+            false,
+          ),
+          isFalse,
+        );
+        expect(
+          FormsPermissionResolver.canEditField(
+            staffField,
+            FormAudienceRole.provider,
+            false,
+          ),
+          isTrue,
+        );
+
+        // Female context with backend "Female" / "Ms." strings -> Female Patients shown
+        final baseCtx = FormsBindingRegistry.samplePreviewContext();
+        final femaleCtx = baseCtx.copyWith(
+          patientData: <String, dynamic>{
+            ...baseCtx.patientData,
+            'title': 'Ms.',
+            'gender': 'Female',
+          },
+        );
+
+        await tester.pumpWidget(
+          _wrapDesktop(
+            Scaffold(
+              body: SingleChildScrollView(
+                child: SkinSyncFormRenderer(
+                  key: const ValueKey('ss015_female_flow'),
+                  formDefinition: roundtripped,
+                  formContext: femaleCtx,
+                  audienceRole: FormAudienceRole.patient,
+                  shrinkWrap: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('New Patient Intake Form'), findsWidgets);
+        expect(find.text('Patient Information'), findsOneWidget);
+        expect(find.text('Female Patients'), findsOneWidget);
+        expect(find.text('Currently pregnant?'), findsOneWidget);
+
+        // Male context -> Female Patients section automatically hidden
+        final maleCtx = baseCtx.copyWith(
+          patientData: <String, dynamic>{
+            ...baseCtx.patientData,
+            'gender': 'Male',
+          },
+        );
+        await tester.pumpWidget(
+          _wrapDesktop(
+            Scaffold(
+              body: SingleChildScrollView(
+                child: SkinSyncFormRenderer(
+                  key: const ValueKey('ss015_male_flow'),
+                  formDefinition: roundtripped,
+                  formContext: maleCtx,
+                  audienceRole: FormAudienceRole.patient,
+                  shrinkWrap: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Female Patients'), findsNothing);
+        expect(find.text('Currently pregnant?'), findsNothing);
+
+        // Conditional hiding in renderer for PMH None, Current Medications None, Allergies No known allergies
+        await tester.pumpWidget(
+          _wrapDesktop(
+            Scaffold(
+              body: SingleChildScrollView(
+                child: SkinSyncFormRenderer(
+                  key: const ValueKey('ss015_conditional_hide_flow'),
+                  formDefinition: roundtripped,
+                  formContext: femaleCtx,
+                  audienceRole: FormAudienceRole.patient,
+                  shrinkWrap: true,
+                  initialValues: const <String, dynamic>{
+                    'intake.pmh_none': 'Yes',
+                    'intake.current_medications_status': <String>['None'],
+                    'intake.allergies_selected': <String>['No known allergies'],
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Breast cancer'), findsOneWidget); // Only in Family History, hidden in PMH
+        expect(find.text('Medication 1'), findsNothing);
+        expect(find.text('Allergy and type of reaction'), findsNothing);
+
+        // PDF generation with multiCheckbox + yesNo + dual signatures
+        final submission = FormSubmissionModel(
+          formId: 15,
+          responses: const <String, dynamic>{
+            'patient.title': 'Ms',
+            'patient.first_name': 'Sarah',
+            'patient.middle_initial': 'M',
+            'patient.last_name': 'Johnson',
+            'patient.date_of_birth': '1990-01-15',
+            'patient.gender': 'F',
+            'intake.preferred_contact_method': <String>['Cell', 'Email'],
+            'intake.referral_sources': <String>['Google', 'Instagram'],
+            'intake.hipaa_home_telephone': 'No',
+            'intake.hipaa_cell_voicemail': 'Yes',
+            'intake.anesthesia_problems': 'No',
+            'intake.pmh_none': 'Yes',
+            'intake.current_medications_status': <String>['None'],
+            'intake.otc_aspirin': 'No',
+            'intake.otc_blood_thinner': 'No',
+            'intake.allergies_selected': <String>['No known allergies'],
+            'intake.female_currently_pregnant': 'No',
+            'intake.female_breastfeeding': 'No',
+            'intake.reviewed_by_staff_name': 'Dr. Elena Rostova, MD',
+          },
+          signatures: const <String, String>{
+            'intake.hipaa_patient_signature': 'Signed by Sarah Johnson',
+            'intake.patient_guardian_signature': 'Signed by Sarah Johnson',
+          },
+        );
+
+        final pdfBytes = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: roundtripped,
+          submission: submission,
+          formContext: femaleCtx,
+          audienceRole: FormAudienceRole.patient,
+        );
+        expect(String.fromCharCodes(pdfBytes.take(5)), '%PDF-');
+        expect(pdfBytes.length, greaterThan(1000));
       },
     );
   });

@@ -404,18 +404,43 @@ class MedSpaPdfGenerator {
       );
     }
 
-    if (field.type == FormDynamicFieldType.radioButton) {
+    if (field.type == FormDynamicFieldType.radioButton ||
+        field.type == FormDynamicFieldType.yesNo) {
       final parsedLabel = _resolve(field.label, formContext);
       final parsedHelp = _resolve(field.helpText ?? '', formContext);
       final selectedVal = val?.toString().trim();
+      final selectedNorm = selectedVal?.toLowerCase().replaceAll('.', '') ?? '';
+      final options = field.options.isNotEmpty
+          ? field.options
+          : const <String>['Yes', 'No'];
+      final isCompactInline =
+          field.type == FormDynamicFieldType.yesNo ||
+          (options.length <= 5 && options.every((o) => o.length <= 16));
+
+      bool optionMatches(String opt, String resolvedOpt) {
+        if (selectedVal == null || selectedVal.isEmpty) return false;
+        if (selectedVal == opt || selectedVal == resolvedOpt) return true;
+        final optNorm = resolvedOpt.trim().toLowerCase().replaceAll('.', '');
+        if (optNorm == selectedNorm) return true;
+        if ((selectedNorm == 'male' || selectedNorm == 'm') &&
+            (optNorm == 'm' || optNorm == 'male')) {
+          return true;
+        }
+        if ((selectedNorm == 'female' || selectedNorm == 'f') &&
+            (optNorm == 'f' || optNorm == 'female')) {
+          return true;
+        }
+        return false;
+      }
+
       return pw.Padding(
-        padding: const pw.EdgeInsets.only(bottom: 10),
+        padding: const pw.EdgeInsets.only(bottom: 8),
         child: pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
             pw.Text(
               parsedLabel,
-              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9.5),
             ),
             if (parsedHelp.isNotEmpty) ...[
               pw.SizedBox(height: 2),
@@ -427,26 +452,108 @@ class MedSpaPdfGenerator {
                 ),
               ),
             ],
-            pw.SizedBox(height: 4),
-            ...field.options.map((opt) {
-              final resolvedOpt = _resolve(opt, formContext);
-              final isSelected =
-                  selectedVal != null &&
-                  selectedVal.isNotEmpty &&
-                  (selectedVal == opt || selectedVal == resolvedOpt);
-              return pw.Padding(
-                padding: const pw.EdgeInsets.only(bottom: 3),
-                child: pw.Text(
-                  '${isSelected ? '(X)' : '( )'} $resolvedOpt',
-                  style: pw.TextStyle(
-                    fontSize: 9,
-                    fontWeight: isSelected
-                        ? pw.FontWeight.bold
-                        : pw.FontWeight.normal,
+            pw.SizedBox(height: 3),
+            if (isCompactInline)
+              pw.Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                children: options.map((opt) {
+                  final resolvedOpt = _resolve(opt, formContext);
+                  final isSelected = optionMatches(opt, resolvedOpt);
+                  return pw.Text(
+                    '${isSelected ? '(X)' : '( )'} $resolvedOpt',
+                    style: pw.TextStyle(
+                      fontSize: 9,
+                      fontWeight: isSelected
+                          ? pw.FontWeight.bold
+                          : pw.FontWeight.normal,
+                    ),
+                  );
+                }).toList(),
+              )
+            else
+              ...options.map((opt) {
+                final resolvedOpt = _resolve(opt, formContext);
+                final isSelected = optionMatches(opt, resolvedOpt);
+                return pw.Padding(
+                  padding: const pw.EdgeInsets.only(bottom: 3),
+                  child: pw.Text(
+                    '${isSelected ? '(X)' : '( )'} $resolvedOpt',
+                    style: pw.TextStyle(
+                      fontSize: 9,
+                      fontWeight: isSelected
+                          ? pw.FontWeight.bold
+                          : pw.FontWeight.normal,
+                    ),
                   ),
+                );
+              }),
+          ],
+        ),
+      );
+    }
+
+    if (field.type == FormDynamicFieldType.multiCheckbox ||
+        field.type == FormDynamicFieldType.multiSelect) {
+      final parsedLabel = _resolve(field.label, formContext);
+      final parsedHelp = _resolve(field.helpText ?? '', formContext);
+      final selectedSet = val is List
+          ? val.map((e) => e.toString().trim().toLowerCase()).toSet()
+          : (val != null && val.toString().trim().isNotEmpty
+                ? val
+                      .toString()
+                      .split(',')
+                      .map((e) => e.trim().toLowerCase())
+                      .where((e) => e.isNotEmpty)
+                      .toSet()
+                : <String>{});
+      final options = field.options;
+
+      return pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 8),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              parsedLabel,
+              style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9.5),
+            ),
+            if (parsedHelp.isNotEmpty) ...[
+              pw.SizedBox(height: 2),
+              pw.Text(
+                parsedHelp,
+                style: const pw.TextStyle(
+                  fontSize: 8.5,
+                  color: PdfColors.grey700,
                 ),
-              );
-            }),
+              ),
+            ],
+            pw.SizedBox(height: 3),
+            if (options.isNotEmpty)
+              pw.Wrap(
+                spacing: 10,
+                runSpacing: 4,
+                children: options.map((opt) {
+                  final resolvedOpt = _resolve(opt, formContext);
+                  final isChecked =
+                      selectedSet.contains(opt.trim().toLowerCase()) ||
+                      selectedSet.contains(resolvedOpt.trim().toLowerCase());
+                  return pw.Text(
+                    '${isChecked ? '[X]' : '[ ]'} $resolvedOpt',
+                    style: pw.TextStyle(
+                      fontSize: 9,
+                      fontWeight: isChecked
+                          ? pw.FontWeight.bold
+                          : pw.FontWeight.normal,
+                    ),
+                  );
+                }).toList(),
+              )
+            else
+              pw.Text(
+                selectedSet.isEmpty ? 'Not answered' : selectedSet.join(', '),
+                style: const pw.TextStyle(fontSize: 9),
+              ),
           ],
         ),
       );

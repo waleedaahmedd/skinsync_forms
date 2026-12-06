@@ -229,11 +229,39 @@ class FormWidgetLibraryCatalog {
       <FormTemplateBindingKey>[
         // Patient Data
         FormTemplateBindingKey(
+          key: 'patient.title',
+          label: 'Patient Title',
+          group: 'Patient',
+          namespace: FormBindingNamespace.patient,
+          sampleValue: 'Ms',
+        ),
+        FormTemplateBindingKey(
           key: 'patient.full_name',
           label: 'Patient Full Name',
           group: 'Patient',
           namespace: FormBindingNamespace.patient,
           sampleValue: 'Sarah Johnson',
+        ),
+        FormTemplateBindingKey(
+          key: 'patient.first_name',
+          label: 'Patient First Name',
+          group: 'Patient',
+          namespace: FormBindingNamespace.patient,
+          sampleValue: 'Sarah',
+        ),
+        FormTemplateBindingKey(
+          key: 'patient.middle_initial',
+          label: 'Patient Middle Initial',
+          group: 'Patient',
+          namespace: FormBindingNamespace.patient,
+          sampleValue: 'M',
+        ),
+        FormTemplateBindingKey(
+          key: 'patient.last_name',
+          label: 'Patient Last Name',
+          group: 'Patient',
+          namespace: FormBindingNamespace.patient,
+          sampleValue: 'Johnson',
         ),
         FormTemplateBindingKey(
           key: 'patient.phone_number',
@@ -243,11 +271,32 @@ class FormWidgetLibraryCatalog {
           sampleValue: '+1 (555) 234-5678',
         ),
         FormTemplateBindingKey(
+          key: 'patient.home_phone',
+          label: 'Patient Home Phone',
+          group: 'Patient',
+          namespace: FormBindingNamespace.patient,
+          sampleValue: '+1 (555) 234-0100',
+        ),
+        FormTemplateBindingKey(
+          key: 'patient.work_phone',
+          label: 'Patient Work Phone',
+          group: 'Patient',
+          namespace: FormBindingNamespace.patient,
+          sampleValue: '+1 (555) 234-0200',
+        ),
+        FormTemplateBindingKey(
           key: 'patient.date_of_birth',
           label: 'Patient Date of Birth',
           group: 'Patient',
           namespace: FormBindingNamespace.patient,
           sampleValue: '1990-01-15',
+        ),
+        FormTemplateBindingKey(
+          key: 'patient.gender',
+          label: 'Patient Gender',
+          group: 'Patient',
+          namespace: FormBindingNamespace.patient,
+          sampleValue: 'F',
         ),
         FormTemplateBindingKey(
           key: 'patient.email',
@@ -262,6 +311,34 @@ class FormWidgetLibraryCatalog {
           group: 'Patient',
           namespace: FormBindingNamespace.patient,
           sampleValue: '200 Sample Lane, Apt 4, Chicago, IL 60602',
+        ),
+        FormTemplateBindingKey(
+          key: 'patient.street_address',
+          label: 'Patient Street Address',
+          group: 'Patient',
+          namespace: FormBindingNamespace.patient,
+          sampleValue: '200 Sample Lane, Apt 4',
+        ),
+        FormTemplateBindingKey(
+          key: 'patient.city',
+          label: 'Patient City',
+          group: 'Patient',
+          namespace: FormBindingNamespace.patient,
+          sampleValue: 'Chicago',
+        ),
+        FormTemplateBindingKey(
+          key: 'patient.state',
+          label: 'Patient State',
+          group: 'Patient',
+          namespace: FormBindingNamespace.patient,
+          sampleValue: 'IL',
+        ),
+        FormTemplateBindingKey(
+          key: 'patient.zip',
+          label: 'Patient ZIP Code',
+          group: 'Patient',
+          namespace: FormBindingNamespace.patient,
+          sampleValue: '60602',
         ),
 
         // Clinic Data
@@ -720,11 +797,22 @@ class FormWidgetLibraryCatalog {
   static FormContextHolder sampleFormContext() {
     return const FormContextHolder(
       patientData: <String, dynamic>{
+        'title': 'Ms',
         'full_name': 'Sarah Johnson',
+        'first_name': 'Sarah',
+        'middle_initial': 'M',
+        'last_name': 'Johnson',
         'phone_number': '+1 (555) 234-5678',
+        'home_phone': '+1 (555) 234-0100',
+        'work_phone': '+1 (555) 234-0200',
         'date_of_birth': '1990-01-15',
+        'gender': 'F',
         'email': 'sarah.johnson@example.com',
         'address': '200 Sample Lane, Apt 4, Chicago, IL 60602',
+        'street_address': '200 Sample Lane, Apt 4',
+        'city': 'Chicago',
+        'state': 'IL',
+        'zip': '60602',
       },
       clinicData: <String, dynamic>{
         'name': 'SkinSync Aesthetic Clinic — Beverly Hills',
