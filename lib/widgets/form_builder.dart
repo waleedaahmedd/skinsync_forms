@@ -925,7 +925,9 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final showInlineInspector = constraints.maxWidth >= 1060;
-        final paletteWidth = constraints.maxWidth < 900 ? 240.0 : 300.0;
+        final paletteWidth = constraints.maxWidth >= 1400
+            ? 340.0
+            : (constraints.maxWidth < 900 ? 272.0 : 316.0);
         return Row(
           children: <Widget>[
             _buildLeftPalette(width: paletteWidth),
@@ -950,7 +952,7 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
     );
   }
 
-  Widget _buildLeftPalette({double width = 300}) {
+  Widget _buildLeftPalette({double width = 316}) {
     final grouped = FormWidgetLibraryCatalog.groupedByCategory(
       searchQuery: _searchQuery,
     );
@@ -971,6 +973,7 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: <Widget>[
                     Expanded(
                       child: Text(
@@ -978,10 +981,13 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
                         style: SkinSyncFormUi.textStyle(
                           size: 15,
                           weight: FontWeight.w600,
+                          height: 1.25,
                         ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     InkWell(
+                      borderRadius: BorderRadius.circular(6),
                       onTap: () {
                         setState(() {
                           if (_expandedCategories.length ==
@@ -994,26 +1000,33 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
                           }
                         });
                       },
-                      child: Text(
-                        _expandedCategories.length ==
-                                FormWidgetLibraryCategory.values.length
-                            ? 'Collapse All'
-                            : 'Expand All',
-                        style: SkinSyncFormUi.textStyle(
-                          size: 11.5,
-                          weight: FontWeight.w600,
-                          color: CustomColors.purple,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 2,
+                        ),
+                        child: Text(
+                          _expandedCategories.length ==
+                                  FormWidgetLibraryCategory.values.length
+                              ? 'Collapse All'
+                              : 'Expand All',
+                          style: SkinSyncFormUi.textStyle(
+                            size: 11.5,
+                            weight: FontWeight.w600,
+                            color: CustomColors.purple,
+                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Text(
                   'Drag onto any section or click + to insert.',
                   style: SkinSyncFormUi.textStyle(
                     size: 11,
                     color: CustomColors.grey,
+                    height: 1.35,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -1067,7 +1080,7 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
                           isSearching || _expandedCategories.contains(cat);
 
                       return Container(
-                        margin: const EdgeInsets.only(bottom: 8),
+                        margin: const EdgeInsets.only(bottom: 10),
                         decoration: BoxDecoration(
                           color: CustomColors.white,
                           borderRadius: BorderRadius.circular(10),
@@ -1088,15 +1101,19 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
                               borderRadius: BorderRadius.circular(10),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 9,
+                                  horizontal: 12,
+                                  vertical: 10,
                                 ),
                                 child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: <Widget>[
-                                    Icon(
-                                      cat.icon,
-                                      size: 16,
-                                      color: CustomColors.purple,
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 2),
+                                      child: Icon(
+                                        cat.icon,
+                                        size: 16,
+                                        color: CustomColors.purple,
+                                      ),
                                     ),
                                     const SizedBox(width: 8),
                                     Expanded(
@@ -1106,29 +1123,36 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
                                         children: <Widget>[
                                           Text(
                                             cat.title,
+                                            softWrap: true,
                                             style: SkinSyncFormUi.textStyle(
-                                              size: 12,
+                                              size: 12.5,
                                               weight: FontWeight.w600,
+                                              height: 1.3,
                                             ),
                                           ),
+                                          const SizedBox(height: 2),
                                           Text(
                                             cat.subtitle,
+                                            softWrap: true,
                                             style: SkinSyncFormUi.textStyle(
-                                              size: 10,
+                                              size: 11,
                                               color: CustomColors.grey,
+                                              height: 1.35,
                                             ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
                                           ),
                                         ],
                                       ),
                                     ),
-                                    Icon(
-                                      isExpanded
-                                          ? Icons.keyboard_arrow_up_rounded
-                                          : Icons.keyboard_arrow_down_rounded,
-                                      size: 18,
-                                      color: CustomColors.grey,
+                                    const SizedBox(width: 6),
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 1),
+                                      child: Icon(
+                                        isExpanded
+                                            ? Icons.keyboard_arrow_up_rounded
+                                            : Icons.keyboard_arrow_down_rounded,
+                                        size: 18,
+                                        color: CustomColors.grey,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -1139,7 +1163,16 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
                                 height: 1,
                                 color: CustomColors.divider,
                               ),
-                              ...widgets.map(_buildBlueprintTile),
+                              for (var i = 0; i < widgets.length; i++) ...<Widget>[
+                                if (i > 0)
+                                  Divider(
+                                    height: 1,
+                                    color: CustomColors.divider.withValues(
+                                      alpha: 0.55,
+                                    ),
+                                  ),
+                                _buildBlueprintTile(widgets[i]),
+                              ],
                             ],
                           ],
                         ),
@@ -1156,53 +1189,61 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
     final tile = InkWell(
       onTap: () => _addBlueprint(bp),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: CustomColors.lightPurple,
-                borderRadius: BorderRadius.circular(7),
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: CustomColors.lightPurple,
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Icon(bp.icon, size: 15, color: CustomColors.purple),
               ),
-              child: Icon(bp.icon, size: 15, color: CustomColors.purple),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
                     bp.title,
+                    softWrap: true,
                     style: SkinSyncFormUi.textStyle(
-                      size: 12,
+                      size: 12.5,
                       weight: FontWeight.w600,
+                      height: 1.3,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
+                  const SizedBox(height: 2),
                   Text(
                     bp.subtitle,
+                    softWrap: true,
                     style: SkinSyncFormUi.textStyle(
-                      size: 10,
+                      size: 11,
                       color: CustomColors.grey,
+                      height: 1.35,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
+                  if (bp.badge != null) ...<Widget>[
+                    const SizedBox(height: 6),
+                    SkinSyncFormUi.badge(label: bp.badge!),
+                  ],
                 ],
               ),
             ),
-            if (bp.badge != null) ...<Widget>[
-              const SizedBox(width: 4),
-              SkinSyncFormUi.badge(label: bp.badge!),
-            ],
-            const SizedBox(width: 4),
-            const Icon(
-              Icons.add_circle_outline_rounded,
-              size: 16,
-              color: CustomColors.purple,
+            const SizedBox(width: 8),
+            const Padding(
+              padding: EdgeInsets.only(top: 2),
+              child: Icon(
+                Icons.add_circle_outline_rounded,
+                size: 17,
+                color: CustomColors.purple,
+              ),
             ),
           ],
         ),
@@ -1215,7 +1256,7 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
         elevation: 6,
         borderRadius: BorderRadius.circular(10),
         child: Container(
-          width: 250,
+          width: 290,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
             color: CustomColors.white,
@@ -1224,17 +1265,22 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Icon(bp.icon, size: 16, color: CustomColors.purple),
+              Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: Icon(bp.icon, size: 16, color: CustomColors.purple),
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   bp.title,
+                  softWrap: true,
                   style: SkinSyncFormUi.textStyle(
                     size: 12.5,
                     weight: FontWeight.w600,
+                    height: 1.3,
                   ),
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
@@ -1324,11 +1370,11 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
       );
     }
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
       children: <Widget>[
         chip(clinicMode: true, label: 'Clinic Context'),
-        const SizedBox(width: 4),
         chip(clinicMode: false, label: 'SkinSync Ai Fallback'),
       ],
     );

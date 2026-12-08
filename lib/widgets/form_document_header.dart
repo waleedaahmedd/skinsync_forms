@@ -334,11 +334,13 @@ class SkinSyncFormDocumentHeader extends StatelessWidget {
                                     color: CustomColors.grey,
                                   ),
                                   const SizedBox(width: 4),
-                                  Text(
-                                    header.phone!,
-                                    style: SkinSyncFormUi.textStyle(
-                                      size: 12,
-                                      color: CustomColors.grey,
+                                  Flexible(
+                                    child: Text(
+                                      header.phone!,
+                                      style: SkinSyncFormUi.textStyle(
+                                        size: 12,
+                                        color: CustomColors.grey,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -353,11 +355,13 @@ class SkinSyncFormDocumentHeader extends StatelessWidget {
                                     color: CustomColors.grey,
                                   ),
                                   const SizedBox(width: 4),
-                                  Text(
-                                    header.email!,
-                                    style: SkinSyncFormUi.textStyle(
-                                      size: 12,
-                                      color: CustomColors.grey,
+                                  Flexible(
+                                    child: Text(
+                                      header.email!,
+                                      style: SkinSyncFormUi.textStyle(
+                                        size: 12,
+                                        color: CustomColors.grey,
+                                      ),
                                     ),
                                   ),
                                 ],
