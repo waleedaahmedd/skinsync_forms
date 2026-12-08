@@ -170,29 +170,6 @@ class SkinSyncFormInspector extends StatelessWidget {
           onChanged: (v) => onUpdateForm(form.copyWith(submitLabel: v)),
         ),
       ),
-      const SizedBox(height: 10),
-      _labeledField(
-        label: 'Form Main Type',
-        child: DropdownButtonFormField<FormMainType>(
-          initialValue: form.mainType,
-          isExpanded: true,
-          decoration: SkinSyncFormUi.inputDecoration(),
-          items: FormMainType.values
-              .map(
-                (t) => DropdownMenuItem<FormMainType>(
-                  value: t,
-                  child: Text(
-                    t.label,
-                    style: SkinSyncFormUi.textStyle(size: 12.5),
-                  ),
-                ),
-              )
-              .toList(),
-          onChanged: (val) {
-            if (val != null) onUpdateForm(form.copyWith(mainType: val));
-          },
-        ),
-      ),
       if (selectedSection != null) ...<Widget>[
         const Divider(height: 28, color: CustomColors.divider),
         _sectionHeading('Active Section Settings', Icons.view_agenda_outlined),

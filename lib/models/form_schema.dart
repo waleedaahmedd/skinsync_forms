@@ -1,60 +1,17 @@
-/// Two primary form types in the SkinSync AI MedSpa Ecosystem
-enum FormMainType {
-  consent('consent', 'Consent Forms'),
-  compliance('compliance', 'Compliance Forms');
-
-  const FormMainType(this.value, this.label);
-
-  final String value;
-  final String label;
-
-  static FormMainType fromString(String? val) {
-    return FormMainType.values.firstWhere(
-      (e) => e.value == val?.toLowerCase() || e.name == val?.toLowerCase(),
-      orElse: () => FormMainType.consent,
-    );
-  }
-}
-
-/// Categories grouped under Main Form Types
+/// Legacy fallback form categories
 enum FormCategory {
-  treatmentConsent(
-    'treatment_consent',
-    'Treatment Consent',
-    FormMainType.consent,
-  ),
-  photographyMedia(
-    'photography_media',
-    'Photography & Media Consent',
-    FormMainType.consent,
-  ),
-  telehealthConsent(
-    'telehealth_consent',
-    'Telehealth Consent',
-    FormMainType.consent,
-  ),
-  patientForms('patient_forms', 'Patient Forms', FormMainType.compliance),
-  patientIntake(
-    'patient_intake',
-    'Patient Intake Form',
-    FormMainType.compliance,
-  ),
-  privacyHipaa('privacy_hipaa', 'Privacy & HIPAA', FormMainType.compliance),
-  otherCompliance(
-    'other_compliance',
-    'Other Compliance Forms',
-    FormMainType.compliance,
-  );
+  treatmentConsent('treatment_consent', 'Treatment Consent'),
+  photographyMedia('photography_media', 'Photography & Media Consent'),
+  telehealthConsent('telehealth_consent', 'Telehealth Consent'),
+  patientForms('patient_forms', 'Patient Forms'),
+  patientIntake('patient_intake', 'Patient Intake Form'),
+  privacyHipaa('privacy_hipaa', 'Privacy & HIPAA'),
+  otherCompliance('other_compliance', 'Other Compliance Forms');
 
-  const FormCategory(this.value, this.label, this.mainType);
+  const FormCategory(this.value, this.label);
 
   final String value;
   final String label;
-  final FormMainType mainType;
-
-  static List<FormCategory> forMainType(FormMainType mainType) {
-    return FormCategory.values.where((c) => c.mainType == mainType).toList();
-  }
 
   static FormCategory fromString(String? val) {
     if (val == null) {
@@ -3673,7 +3630,6 @@ class FormDefinitionModel {
     String? name,
     String? title,
     this.description,
-    this.mainType = FormMainType.consent,
     this.category = FormCategory.treatmentConsent,
     this.customCategory,
     this.categoryKey,
@@ -3701,11 +3657,6 @@ class FormDefinitionModel {
     final cat = FormCategory.fromString(
       json['category'] as String? ?? json['type'] as String?,
     );
-    final mainType = json['main_type'] != null || json['mainType'] != null
-        ? FormMainType.fromString(
-            json['main_type'] as String? ?? json['mainType'] as String?,
-          )
-        : cat.mainType;
 
     final rawContexts =
         json['supported_contexts'] as List<dynamic>? ??
@@ -3730,7 +3681,6 @@ class FormDefinitionModel {
           json['title'] as String? ??
           'Untitled Form',
       description: json['description'] as String?,
-      mainType: mainType,
       category: cat,
       customCategory:
           json['custom_category'] as String? ??
@@ -3806,7 +3756,6 @@ class FormDefinitionModel {
   final int? id;
   final String name;
   final String? description;
-  final FormMainType mainType;
   final FormCategory category;
   final String? customCategory;
   final FormStatus status;
@@ -3878,7 +3827,6 @@ class FormDefinitionModel {
       if (id != null) 'id': id,
       'name': name,
       'description': description,
-      'main_type': mainType.value,
       'category': category.value,
       if (customCategory != null) 'custom_category': customCategory,
       if (categoryKey != null) 'category_key': categoryKey,
@@ -3906,7 +3854,6 @@ class FormDefinitionModel {
     int? id,
     String? name,
     String? description,
-    FormMainType? mainType,
     FormCategory? category,
     String? customCategory,
     String? categoryKey,
@@ -3929,7 +3876,6 @@ class FormDefinitionModel {
       id: id ?? this.id,
       name: name ?? this.name,
       description: description ?? this.description,
-      mainType: mainType ?? this.mainType,
       category: category ?? this.category,
       customCategory: customCategory ?? this.customCategory,
       categoryKey: categoryKey ?? this.categoryKey,

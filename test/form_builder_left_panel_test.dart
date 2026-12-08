@@ -14,7 +14,6 @@ void main() {
     return const FormDefinitionModel(
       id: 1,
       name: 'Sample Clinic Form',
-      mainType: FormMainType.consent,
       category: FormCategory.treatmentConsent,
       categoryKey: 'clinic_to_patient',
       version: 'v1.0',

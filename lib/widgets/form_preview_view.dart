@@ -195,7 +195,7 @@ class _SkinSyncFormPreviewState extends State<SkinSyncFormPreview>
                 const SizedBox(height: 3),
                 Text(
                   widget.subtitle ??
-                      '${widget.formDefinition.mainType.label} • Sample entity keys bound for interactive preview',
+                      '${widget.formDefinition.categoryLabel} • Sample entity keys bound for interactive preview',
                   style: SkinSyncFormUi.textStyle(
                     size: 12,
                     weight: FontWeight.w400,
