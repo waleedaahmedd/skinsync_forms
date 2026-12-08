@@ -174,4 +174,43 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'Searching "table" surfaces the dedicated Tables & Breakdowns category and all table widgets',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1440, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        _wrapBuilder(
+          SkinSyncFormBuilder(
+            initialDefinition: sampleForm(),
+            onSaveDraft: (_) {},
+            onPublish: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, 'table');
+      await tester.pumpAndSettle();
+
+      expect(find.text(FormWidgetLibraryCategory.tables.title), findsOneWidget);
+      expect(
+        find.text('Structured Data Table (Invoice / Manifest)'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Payment Authorization Breakdown (Direct Charge)'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Payment Authorization Breakdown (Hold Mode)'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

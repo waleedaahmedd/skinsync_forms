@@ -31,10 +31,30 @@ void main() {
         '../form_templates/SS-030_Post-Treatment_Packet_v1.1.md',
       ];
 
-      expect(FormWidgetLibraryCategory.values.length, 6);
+      expect(FormWidgetLibraryCategory.values.length, 7);
       expect(FormWidgetLibraryCatalog.allWidgets.length, 31);
       expect(FormWidgetLibraryCatalog.templateBindingKeys.length, 74);
       expect(FormWidgetLibraryCatalog.templateBindingNamespaces.length, 5);
+
+      final grouped = FormWidgetLibraryCatalog.groupedByCategory();
+      final tableIds = grouped[FormWidgetLibraryCategory.tables]!
+          .map((w) => w.id)
+          .toList();
+      expect(tableIds, <String>[
+        'fin_structured_data_table',
+        'fin_payment_auth_charge',
+        'fin_payment_auth_hold',
+      ]);
+      for (final w in FormWidgetLibraryCatalog.allWidgets) {
+        final isTableWidget =
+            w.fieldType == FormDynamicFieldType.dynamicDataTable ||
+            w.fieldType == FormDynamicFieldType.paymentAuthorizationSummary;
+        expect(
+          w.category == FormWidgetLibraryCategory.tables,
+          isTableWidget,
+          reason: 'Widget ${w.id} table categorization mismatch',
+        );
+      }
 
       final sampleCtx = FormsBindingRegistry.samplePreviewContext();
       for (final key in FormWidgetLibraryCatalog.templateBindingKeys) {

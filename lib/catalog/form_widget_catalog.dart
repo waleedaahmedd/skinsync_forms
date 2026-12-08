@@ -21,17 +21,22 @@ enum FormWidgetLibraryCategory {
     Icons.local_hospital_outlined,
   ),
   appointmentPayment(
-    '4. Appointment & Payment',
-    'Appointment scope & payment authorization widgets (appointment.* / payment.*)',
-    Icons.payments_outlined,
+    '4. Appointment Data',
+    'Auto-bound appointment key, scope & package fields (appointment.*)',
+    Icons.event_note_outlined,
+  ),
+  tables(
+    '5. Tables & Breakdowns',
+    'Structured multi-column tables, invoices & itemized payment breakdowns (payment.*)',
+    Icons.table_chart_outlined,
   ),
   consentLegal(
-    '5. Consent, Legal & Audit',
+    '6. Consent, Legal & Audit',
     'Legal clauses, policy disclosures, attestations, e-signatures & timestamps (document.*)',
     Icons.draw_outlined,
   ),
   layoutSections(
-    '6. Section Layout',
+    '7. Section Layout',
     'Organize form fields into structured sections',
     Icons.view_agenda_outlined,
   );
@@ -1137,7 +1142,7 @@ class FormWidgetLibraryCatalog {
     ),
 
     // =========================================================================
-    // 4. APPOINTMENT & PAYMENT WIDGETS (appointment.* / payment.*)
+    // 4. APPOINTMENT DATA WIDGETS (appointment.*)
     // =========================================================================
     FormWidgetBlueprint(
       id: 'appt_key',
@@ -1184,57 +1189,13 @@ class FormWidgetLibraryCatalog {
       columnSpan: 2,
       badge: 'appointment.*',
     ),
-    FormWidgetBlueprint(
-      id: 'fin_payment_auth_charge',
-      category: FormWidgetLibraryCategory.appointmentPayment,
-      title: 'Payment Authorization Breakdown (Direct Charge)',
-      subtitle:
-          'Itemized charge table, deposit/credit, payment method & timing (payment.*)',
-      icon: Icons.receipt_long_rounded,
-      fieldType: FormDynamicFieldType.paymentAuthorizationSummary,
-      defaultFieldKey: 'payment.authorization_breakdown',
-      isReadOnly: true,
-      paymentAuthConfig: PaymentAuthorizationConfig(
-        mode: PaymentAuthorizationMode.charge,
-        currency: 'USD',
-        lineItems: <PaymentAuthorizationLineItem>[
-          PaymentAuthorizationLineItem(
-            id: 'item_1',
-            label: 'Botox Cosmetic, frown lines',
-            calculation: '20 units x \$14.00',
-            amount: '{{payment.confirmed_charge_amount}}',
-          ),
-        ],
-      ),
-      badge: 'Direct Charge',
-    ),
-    FormWidgetBlueprint(
-      id: 'fin_payment_auth_hold',
-      category: FormWidgetLibraryCategory.appointmentPayment,
-      title: 'Payment Authorization Breakdown (Hold Mode)',
-      subtitle:
-          'Maximum hold cap, actual-charge calculation, capture timing & release terms',
-      icon: Icons.lock_clock_outlined,
-      fieldType: FormDynamicFieldType.paymentAuthorizationSummary,
-      defaultFieldKey: 'payment.authorization_hold_breakdown',
-      isReadOnly: true,
-      paymentAuthConfig: PaymentAuthorizationConfig(
-        mode: PaymentAuthorizationMode.hold,
-        currency: 'USD',
-        lineItems: <PaymentAuthorizationLineItem>[
-          PaymentAuthorizationLineItem(
-            id: 'item_1',
-            label: 'Estimated treatment scope',
-            calculation: 'Estimated units / scope',
-            amount: '{{payment.confirmed_charge_amount}}',
-          ),
-        ],
-      ),
-      badge: 'Auth Hold',
-    ),
+
+    // =========================================================================
+    // 5. TABLES & BREAKDOWNS WIDGETS
+    // =========================================================================
     FormWidgetBlueprint(
       id: 'fin_structured_data_table',
-      category: FormWidgetLibraryCategory.appointmentPayment,
+      category: FormWidgetLibraryCategory.tables,
       title: 'Structured Data Table (Invoice / Manifest)',
       subtitle:
           'Multi-column table supporting dynamic rows, summary totals & {{tokens}}',
@@ -1262,9 +1223,57 @@ class FormWidgetLibraryCatalog {
       ),
       badge: 'Table',
     ),
+    FormWidgetBlueprint(
+      id: 'fin_payment_auth_charge',
+      category: FormWidgetLibraryCategory.tables,
+      title: 'Payment Authorization Breakdown (Direct Charge)',
+      subtitle:
+          'Itemized charge table, deposit/credit, payment method & timing (payment.*)',
+      icon: Icons.receipt_long_rounded,
+      fieldType: FormDynamicFieldType.paymentAuthorizationSummary,
+      defaultFieldKey: 'payment.authorization_breakdown',
+      isReadOnly: true,
+      paymentAuthConfig: PaymentAuthorizationConfig(
+        mode: PaymentAuthorizationMode.charge,
+        currency: 'USD',
+        lineItems: <PaymentAuthorizationLineItem>[
+          PaymentAuthorizationLineItem(
+            id: 'item_1',
+            label: 'Botox Cosmetic, frown lines',
+            calculation: '20 units x \$14.00',
+            amount: '{{payment.confirmed_charge_amount}}',
+          ),
+        ],
+      ),
+      badge: 'Direct Charge',
+    ),
+    FormWidgetBlueprint(
+      id: 'fin_payment_auth_hold',
+      category: FormWidgetLibraryCategory.tables,
+      title: 'Payment Authorization Breakdown (Hold Mode)',
+      subtitle:
+          'Itemized hold table with maximum cap, actual-charge calculation & release terms',
+      icon: Icons.lock_clock_outlined,
+      fieldType: FormDynamicFieldType.paymentAuthorizationSummary,
+      defaultFieldKey: 'payment.authorization_hold_breakdown',
+      isReadOnly: true,
+      paymentAuthConfig: PaymentAuthorizationConfig(
+        mode: PaymentAuthorizationMode.hold,
+        currency: 'USD',
+        lineItems: <PaymentAuthorizationLineItem>[
+          PaymentAuthorizationLineItem(
+            id: 'item_1',
+            label: 'Estimated treatment scope',
+            calculation: 'Estimated units / scope',
+            amount: '{{payment.confirmed_charge_amount}}',
+          ),
+        ],
+      ),
+      badge: 'Auth Hold',
+    ),
 
     // =========================================================================
-    // 5. CONSENT, LEGAL & DOCUMENT AUDIT WIDGETS (document.*)
+    // 6. CONSENT, LEGAL & DOCUMENT AUDIT WIDGETS (document.*)
     // =========================================================================
     FormWidgetBlueprint(
       id: 'consent_legal_clause',
@@ -1421,7 +1430,7 @@ class FormWidgetLibraryCatalog {
     ),
 
     // =========================================================================
-    // 6. SECTION LAYOUT
+    // 7. SECTION LAYOUT
     // =========================================================================
     FormWidgetBlueprint(
       id: 'layout_standard_section',
@@ -1440,11 +1449,15 @@ class FormWidgetLibraryCatalog {
     final q = searchQuery.trim().toLowerCase();
     final map = <FormWidgetLibraryCategory, List<FormWidgetBlueprint>>{};
     for (final cat in FormWidgetLibraryCategory.values) {
+      final categoryMatches =
+          q.isNotEmpty &&
+          (cat.title.toLowerCase().contains(q) ||
+              cat.subtitle.toLowerCase().contains(q));
       final items = allWidgets.where((w) {
         if (w.category != cat) {
           return false;
         }
-        if (q.isEmpty) {
+        if (q.isEmpty || categoryMatches) {
           return true;
         }
         return w.title.toLowerCase().contains(q) ||
