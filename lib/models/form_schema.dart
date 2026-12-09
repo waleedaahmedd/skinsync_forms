@@ -202,21 +202,182 @@ enum FormBindingMode {
 
 /// Authorized signer role for electronic signatures and initials in MedSpa forms
 enum FormSignerRole {
-  patient('patient', 'Patient'),
-  provider('provider', 'Provider / Practitioner'),
-  clinicWitness('clinic_witness', 'Clinic Witness / Staff'),
-  guardian('guardian', 'Parent / Legal Guardian');
+  patient('patient', 'Patient', 'Patient'),
+  provider('provider', 'Provider / Practitioner', 'Provider'),
+  clinicWitness('clinic_witness', 'Clinic Witness / Staff', 'Clinic Staff'),
+  guardian('guardian', 'Parent / Legal Guardian', 'Guardian');
 
-  const FormSignerRole(this.value, this.label);
+  const FormSignerRole(this.value, this.label, this.shortLabel);
 
   final String value;
   final String label;
+  final String shortLabel;
+
+  /// Primary host app audience role that is authorized to capture this signature.
+  FormAudienceRole get primaryAudienceRole {
+    switch (this) {
+      case FormSignerRole.patient:
+      case FormSignerRole.guardian:
+        return FormAudienceRole.patient;
+      case FormSignerRole.provider:
+        return FormAudienceRole.provider;
+      case FormSignerRole.clinicWitness:
+        return FormAudienceRole.clinicStaff;
+    }
+  }
+
+  /// Returns `true` when [audienceRole] is authorized to sign for this signer role.
+  bool matchesAudienceRole(FormAudienceRole audienceRole) {
+    switch (this) {
+      case FormSignerRole.patient:
+      case FormSignerRole.guardian:
+        return audienceRole == FormAudienceRole.patient;
+      case FormSignerRole.provider:
+        return audienceRole == FormAudienceRole.provider;
+      case FormSignerRole.clinicWitness:
+        return audienceRole == FormAudienceRole.clinicStaff ||
+            audienceRole == FormAudienceRole.clinicAdmin;
+    }
+  }
+
+  static FormSignerRole? tryFromString(String? val) {
+    if (val == null || val.trim().isEmpty) return null;
+    final v = val.toLowerCase().trim().replaceAll('-', '_').replaceAll(' ', '_');
+    switch (v) {
+      case 'patient':
+        return FormSignerRole.patient;
+      case 'guardian':
+      case 'parent':
+      case 'legal_guardian':
+      case 'representative':
+        return FormSignerRole.guardian;
+      case 'provider':
+      case 'practitioner':
+      case 'doctor':
+      case 'clinician':
+        return FormSignerRole.provider;
+      case 'clinic_witness':
+      case 'clinic':
+      case 'clinic_staff':
+      case 'clinic_admin':
+      case 'staff':
+      case 'witness':
+        return FormSignerRole.clinicWitness;
+      default:
+        for (final role in FormSignerRole.values) {
+          if (role.value == v || role.name.toLowerCase() == v) {
+            return role;
+          }
+        }
+        return null;
+    }
+  }
 
   static FormSignerRole fromString(String? val) {
-    final v = val?.toLowerCase().trim();
-    return FormSignerRole.values.firstWhere(
-      (e) => e.value == v || e.name.toLowerCase() == v,
-      orElse: () => FormSignerRole.patient,
+    return tryFromString(val) ?? FormSignerRole.patient;
+  }
+}
+
+/// Execution order for multi-party signature workflows
+enum FormSigningOrder {
+  sequential(
+    'sequential',
+    'Sequential (In Order)',
+    'Each required signer signs in order (e.g. Patient -> Provider -> Clinic Staff).',
+  ),
+  anyOrder(
+    'any_order',
+    'Any Order (Parallel)',
+    'Required signers may sign in any order; form locks once all have signed.',
+  );
+
+  const FormSigningOrder(this.value, this.label, this.description);
+
+  final String value;
+  final String label;
+  final String description;
+
+  static FormSigningOrder fromString(String? val) {
+    final v = val?.toLowerCase().trim().replaceAll('-', '_');
+    if (v == 'any_order' || v == 'parallel' || v == 'anyorder') {
+      return FormSigningOrder.anyOrder;
+    }
+    return FormSigningOrder.sequential;
+  }
+}
+
+/// Form-level multi-party signing, co-signature, and PDF lock policy.
+///
+/// Stored on [FormDefinitionModel] (`signing_policy`). Required signers are
+/// automatically synchronized with the required signature widgets on the form
+/// canvas so form configuration and rendered signature pads never drift apart.
+class FormSigningPolicy {
+  const FormSigningPolicy({
+    this.requiredSigners = const <FormSignerRole>[],
+    this.signingOrder = FormSigningOrder.sequential,
+    this.lockOnAllRequiredSigned = true,
+    this.lockSignerFieldsAfterSign = true,
+  });
+
+  factory FormSigningPolicy.fromJson(Map<String, dynamic> json) {
+    final rawSigners =
+        json['required_signers'] as List<dynamic>? ??
+        json['requiredSigners'] as List<dynamic>? ??
+        json['signed_by'] as List<dynamic>? ??
+        json['signedBy'] as List<dynamic>?;
+    final parsedSigners = <FormSignerRole>[];
+    if (rawSigners != null) {
+      for (final item in rawSigners) {
+        final role = FormSignerRole.tryFromString(item?.toString());
+        if (role != null && !parsedSigners.contains(role)) {
+          parsedSigners.add(role);
+        }
+      }
+    }
+
+    return FormSigningPolicy(
+      requiredSigners: parsedSigners,
+      signingOrder: FormSigningOrder.fromString(
+        json['signing_order'] as String? ?? json['signingOrder'] as String?,
+      ),
+      lockOnAllRequiredSigned:
+          json['lock_on_all_required_signed'] as bool? ??
+          json['lockOnAllRequiredSigned'] as bool? ??
+          true,
+      lockSignerFieldsAfterSign:
+          json['lock_signer_fields_after_sign'] as bool? ??
+          json['lockSignerFieldsAfterSign'] as bool? ??
+          true,
+    );
+  }
+
+  final List<FormSignerRole> requiredSigners;
+  final FormSigningOrder signingOrder;
+  final bool lockOnAllRequiredSigned;
+  final bool lockSignerFieldsAfterSign;
+
+  bool get isMultiParty => requiredSigners.length > 1;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'required_signers': requiredSigners.map((r) => r.value).toList(),
+    'signing_order': signingOrder.value,
+    'lock_on_all_required_signed': lockOnAllRequiredSigned,
+    'lock_signer_fields_after_sign': lockSignerFieldsAfterSign,
+  };
+
+  FormSigningPolicy copyWith({
+    List<FormSignerRole>? requiredSigners,
+    FormSigningOrder? signingOrder,
+    bool? lockOnAllRequiredSigned,
+    bool? lockSignerFieldsAfterSign,
+  }) {
+    return FormSigningPolicy(
+      requiredSigners: requiredSigners ?? this.requiredSigners,
+      signingOrder: signingOrder ?? this.signingOrder,
+      lockOnAllRequiredSigned:
+          lockOnAllRequiredSigned ?? this.lockOnAllRequiredSigned,
+      lockSignerFieldsAfterSign:
+          lockSignerFieldsAfterSign ?? this.lockSignerFieldsAfterSign,
     );
   }
 }
@@ -2630,6 +2791,61 @@ class FieldRolePermissions {
     requiredFor: <FormAudienceRole>[FormAudienceRole.provider],
   );
 
+  static const FieldRolePermissions patientSignature = FieldRolePermissions(
+    visibleTo: <FormAudienceRole>[
+      FormAudienceRole.patient,
+      FormAudienceRole.provider,
+      FormAudienceRole.clinicStaff,
+      FormAudienceRole.clinicAdmin,
+      FormAudienceRole.superAdmin,
+    ],
+    editableBy: <FormAudienceRole>[FormAudienceRole.patient],
+    requiredFor: <FormAudienceRole>[FormAudienceRole.patient],
+  );
+
+  static const FieldRolePermissions providerSignature = FieldRolePermissions(
+    visibleTo: <FormAudienceRole>[
+      FormAudienceRole.patient,
+      FormAudienceRole.provider,
+      FormAudienceRole.clinicStaff,
+      FormAudienceRole.clinicAdmin,
+      FormAudienceRole.superAdmin,
+    ],
+    editableBy: <FormAudienceRole>[FormAudienceRole.provider],
+    requiredFor: <FormAudienceRole>[FormAudienceRole.provider],
+  );
+
+  static const FieldRolePermissions clinicWitnessSignature = FieldRolePermissions(
+    visibleTo: <FormAudienceRole>[
+      FormAudienceRole.patient,
+      FormAudienceRole.provider,
+      FormAudienceRole.clinicStaff,
+      FormAudienceRole.clinicAdmin,
+      FormAudienceRole.superAdmin,
+    ],
+    editableBy: <FormAudienceRole>[
+      FormAudienceRole.clinicStaff,
+      FormAudienceRole.clinicAdmin,
+    ],
+    requiredFor: <FormAudienceRole>[
+      FormAudienceRole.clinicStaff,
+      FormAudienceRole.clinicAdmin,
+    ],
+  );
+
+  /// Returns canonical role permissions for a signature field owned by [role].
+  static FieldRolePermissions forSignerRole(FormSignerRole role) {
+    switch (role) {
+      case FormSignerRole.patient:
+      case FormSignerRole.guardian:
+        return patientSignature;
+      case FormSignerRole.provider:
+        return providerSignature;
+      case FormSignerRole.clinicWitness:
+        return clinicWitnessSignature;
+    }
+  }
+
   final List<FormAudienceRole> visibleTo;
   final List<FormAudienceRole> editableBy;
   final List<FormAudienceRole> requiredFor;
@@ -3650,6 +3866,7 @@ class FormDefinitionModel {
     ],
     this.tags = const <String>[],
     this.versionHistory = const <FormVersionHistoryEntry>[],
+    this.signingPolicy,
     this.sections = const <FormSectionModel>[],
   }) : name = name ?? title ?? 'Untitled Form';
 
@@ -3673,6 +3890,18 @@ class FormDefinitionModel {
     final parsedId = rawId is num
         ? rawId.toInt()
         : int.tryParse(rawId?.toString() ?? '');
+
+    final rawPolicy = json['signing_policy'] ?? json['signingPolicy'];
+    FormSigningPolicy? parsedPolicy;
+    if (rawPolicy is Map) {
+      parsedPolicy = FormSigningPolicy.fromJson(
+        Map<String, dynamic>.from(rawPolicy),
+      );
+    } else if (json['required_signers'] is List ||
+        json['requiredSigners'] is List ||
+        json['signed_by'] is List) {
+      parsedPolicy = FormSigningPolicy.fromJson(json);
+    }
 
     return FormDefinitionModel(
       id: parsedId,
@@ -3719,6 +3948,7 @@ class FormDefinitionModel {
               )
               .toList() ??
           const <FormVersionHistoryEntry>[],
+      signingPolicy: parsedPolicy,
       sections:
           (json['sections'] as List<dynamic>?)
               ?.map(
@@ -3772,6 +4002,7 @@ class FormDefinitionModel {
   final List<FormContextType> supportedContexts;
   final List<String> tags;
   final List<FormVersionHistoryEntry> versionHistory;
+  final FormSigningPolicy? signingPolicy;
   final List<FormSectionModel> sections;
 
   // Compatibility getters
@@ -3804,6 +4035,39 @@ class FormDefinitionModel {
             .length,
   );
 
+  /// Ordered list of distinct signer roles derived from required signature
+  /// widgets on this form (falls back to [signingPolicy.requiredSigners] when
+  /// sections are not yet hydrated, e.g. in list responses).
+  List<FormSignerRole> get effectiveRequiredSigners {
+    final derived = <FormSignerRole>[];
+    for (final section in sections) {
+      for (final field in section.fields) {
+        if (field.type == FormDynamicFieldType.signature && field.isRequired) {
+          if (!derived.contains(field.signerRole)) {
+            derived.add(field.signerRole);
+          }
+        }
+      }
+    }
+    if (derived.isNotEmpty) {
+      return derived;
+    }
+    if (signingPolicy != null && signingPolicy!.requiredSigners.isNotEmpty) {
+      return List<FormSignerRole>.from(signingPolicy!.requiredSigners);
+    }
+    return const <FormSignerRole>[];
+  }
+
+  /// Resolved form-level signing policy with [requiredSigners] kept in sync
+  /// with the signature widgets placed on the form canvas.
+  FormSigningPolicy get effectiveSigningPolicy {
+    final base = signingPolicy ?? const FormSigningPolicy();
+    return base.copyWith(requiredSigners: effectiveRequiredSigners);
+  }
+
+  /// True when 2 or more distinct signer roles must sign before PDF lock.
+  bool get isMultiPartySignatureForm => effectiveRequiredSigners.length > 1;
+
   /// Validates that all field keys across all sections are unique
   List<String> get duplicateFieldKeys {
     final seen = <String>{};
@@ -3823,6 +4087,7 @@ class FormDefinitionModel {
   }
 
   Map<String, dynamic> toJson() {
+    final resolvedPolicy = effectiveSigningPolicy;
     return <String, dynamic>{
       if (id != null) 'id': id,
       'name': name,
@@ -3846,6 +4111,10 @@ class FormDefinitionModel {
       if (tags.isNotEmpty) 'tags': tags,
       if (versionHistory.isNotEmpty)
         'version_history': versionHistory.map((v) => v.toJson()).toList(),
+      'signing_policy': resolvedPolicy.toJson(),
+      if (resolvedPolicy.requiredSigners.isNotEmpty)
+        'required_signers':
+            resolvedPolicy.requiredSigners.map((r) => r.value).toList(),
       'sections': sections.map((s) => s.toJson()).toList(),
     };
   }
@@ -3870,6 +4139,7 @@ class FormDefinitionModel {
     List<FormContextType>? supportedContexts,
     List<String>? tags,
     List<FormVersionHistoryEntry>? versionHistory,
+    FormSigningPolicy? signingPolicy,
     List<FormSectionModel>? sections,
   }) {
     return FormDefinitionModel(
@@ -3892,6 +4162,7 @@ class FormDefinitionModel {
       supportedContexts: supportedContexts ?? this.supportedContexts,
       tags: tags ?? this.tags,
       versionHistory: versionHistory ?? this.versionHistory,
+      signingPolicy: signingPolicy ?? this.signingPolicy,
       sections: sections ?? this.sections,
     );
   }

@@ -77,12 +77,16 @@ class SkinSyncFormUi {
             Icon(icon, size: 12, color: foreground),
             const SizedBox(width: 4),
           ],
-          Text(
-            label,
-            style: textStyle(
-              size: 11,
-              weight: FontWeight.w600,
-              color: foreground,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textStyle(
+                size: 11,
+                weight: FontWeight.w600,
+                color: foreground,
+              ),
             ),
           ),
         ],

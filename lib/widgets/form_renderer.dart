@@ -7,6 +7,7 @@ import '../models/form_context.dart';
 import '../models/form_schema.dart';
 import '../models/form_submission.dart';
 import 'form_document_header.dart';
+import 'signature_pad_field.dart';
 import 'widgets_registry.dart';
 
 class SkinSyncFormRenderer extends StatefulWidget {
@@ -14,11 +15,14 @@ class SkinSyncFormRenderer extends StatefulWidget {
     required this.formDefinition,
     required this.formContext,
     this.initialValues = const <String, dynamic>{},
+    this.existingSubmission,
+    this.completedSigners = const <FormSignerRole>[],
     this.isReadOnly = false,
     this.audienceRole = FormAudienceRole.patient,
     this.shrinkWrap = false,
     this.physics,
     this.showHeader = true,
+    this.showSigningProgressBanner = true,
     this.showListingDescription = false,
     this.onValuesChanged,
     this.onSubmit,
@@ -31,11 +35,22 @@ class SkinSyncFormRenderer extends StatefulWidget {
   final FormDefinitionModel formDefinition;
   final FormContextHolder formContext;
   final Map<String, dynamic> initialValues;
+
+  /// Existing partially signed or finalized submission record for multi-party
+  /// co-signature workflows. When provided, prior signers' answers & signatures
+  /// are pre-populated and locked read-only according to [FormSigningPolicy].
+  final FormSubmissionModel? existingSubmission;
+
+  /// Optional explicit list of signer roles that have already completed signing
+  /// (merged with [existingSubmission.completedSigners]).
+  final List<FormSignerRole> completedSigners;
+
   final bool isReadOnly;
   final FormAudienceRole audienceRole;
   final bool shrinkWrap;
   final ScrollPhysics? physics;
   final bool showHeader;
+  final bool showSigningProgressBanner;
 
   /// Listing description is intended for form management tables/lists only and
   /// is hidden inside rendered documents by default.
@@ -44,7 +59,8 @@ class SkinSyncFormRenderer extends StatefulWidget {
   final ValueChanged<Map<String, dynamic>>? onSubmit;
 
   /// Rich callback emitting a full [FormSubmissionResult] containing answers,
-  /// extracted signatures/initials, resolved context snapshot, and PDF helper.
+  /// extracted signatures/initials, resolved context snapshot, multi-party
+  /// signer progress (`shouldGenerateFinalPdf`), and PDF helper.
   final ValueChanged<FormSubmissionResult>? onSubmissionResult;
 
   /// Optional callback invoked when a patient taps "Open sample PDF" on an
@@ -66,6 +82,37 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
 
   Map<String, dynamic> get currentValues => Map<String, dynamic>.from(_formValues);
 
+  FormSigningPolicy get _effectivePolicy {
+    final base = widget.formDefinition.effectiveSigningPolicy;
+    if (base.requiredSigners.isNotEmpty) return base;
+    final subSigners = widget.existingSubmission?.requiredSigners ?? const [];
+    if (subSigners.isNotEmpty) {
+      return base.copyWith(requiredSigners: subSigners);
+    }
+    return base;
+  }
+
+  Set<FormSignerRole> get _priorCompletedSigners {
+    final result = <FormSignerRole>{
+      ...widget.completedSigners,
+      ...?widget.existingSubmission?.completedSigners,
+    };
+    final existingSigs = widget.existingSubmission?.signatures;
+    if (existingSigs != null) {
+      for (final entry in existingSigs.entries) {
+        if (!SkinSyncSignatureCodec.hasSignatureValue(entry.value)) continue;
+        final parsed = FormSignerRole.tryFromString(entry.key);
+        if (parsed != null) {
+          result.add(parsed);
+        }
+      }
+    }
+    return result;
+  }
+
+  bool get _isEffectivelyReadOnly =>
+      widget.isReadOnly || (widget.existingSubmission?.isLocked ?? false);
+
   @override
   void initState() {
     super.initState();
@@ -73,24 +120,50 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
   }
 
   void _initializeValues() {
+    final mergedInitial = <String, dynamic>{
+      ...?widget.existingSubmission?.responses,
+      ...widget.initialValues,
+    };
+    final existingSignatures =
+        widget.existingSubmission?.signatures ?? const <String, String>{};
+    final priorSigned = _priorCompletedSigners;
+
     for (final section in widget.formDefinition.sections) {
       for (final field in section.fields) {
         final fieldKey = field.effectiveFieldKey;
+        final isFieldLockedByPriorSigner = !FormsPermissionResolver.canEditField(
+          field,
+          widget.audienceRole,
+          _isEffectivelyReadOnly,
+          completedSigners: priorSigned,
+          lockSignerFieldsAfterSign: _effectivePolicy.lockSignerFieldsAfterSign,
+        );
+
         // Enforce never-precheck guard for editable attestation / E-SIGN access fields
-        if (field.type == FormDynamicFieldType.attestationCheckboxes &&
-            (field.attestationConfig?.neverPrecheck ?? true) &&
-            !widget.isReadOnly) {
-          continue;
+        // (allow hydration when field is read-only or already attested by a prior signer)
+        if (!isFieldLockedByPriorSigner) {
+          if (field.type == FormDynamicFieldType.attestationCheckboxes &&
+              (field.attestationConfig?.neverPrecheck ?? true)) {
+            continue;
+          }
+          if (field.type == FormDynamicFieldType.documentAccessCheck &&
+              (field.accessCheckConfig?.neverPrecheck ?? true)) {
+            continue;
+          }
         }
-        if (field.type == FormDynamicFieldType.documentAccessCheck &&
-            (field.accessCheckConfig?.neverPrecheck ?? true) &&
-            !widget.isReadOnly) {
-          continue;
-        }
-        if (widget.initialValues.containsKey(fieldKey)) {
-          _formValues[fieldKey] = widget.initialValues[fieldKey];
-        } else if (widget.initialValues.containsKey(field.id)) {
-          _formValues[fieldKey] = widget.initialValues[field.id];
+
+        if (mergedInitial.containsKey(fieldKey)) {
+          _formValues[fieldKey] = mergedInitial[fieldKey];
+        } else if (mergedInitial.containsKey(field.id)) {
+          _formValues[fieldKey] = mergedInitial[field.id];
+        } else if (field.type == FormDynamicFieldType.signature) {
+          final existingSig =
+              existingSignatures[fieldKey] ??
+              existingSignatures[field.id] ??
+              existingSignatures[field.signerRole.value];
+          if (SkinSyncSignatureCodec.hasSignatureValue(existingSig)) {
+            _formValues[fieldKey] = existingSig;
+          }
         } else {
           final resolved = FormsBindingResolver.resolveFieldValue(
             field.profileMapping ?? field.dataBinding?.entityKey,
@@ -134,6 +207,9 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
   bool validateAndSubmit() {
     final newErrors = <String, String>{};
     final condValues = _conditionalLookupValues();
+    final priorSigned = _priorCompletedSigners;
+    final lockAfterSign = _effectivePolicy.lockSignerFieldsAfterSign;
+
     for (final section in widget.formDefinition.sections) {
       if (!FormsPermissionResolver.isSectionVisible(section, widget.audienceRole)) {
         continue;
@@ -157,6 +233,18 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
         )) {
           continue;
         }
+        // Only validate fields owned/editable by the current audience role.
+        // Co-signers' signature boxes and already-locked fields are skipped.
+        if (!FormsPermissionResolver.shouldValidateFieldForRole(
+          field,
+          widget.audienceRole,
+          isReadOnlyMode: _isEffectivelyReadOnly,
+          completedSigners: priorSigned,
+          lockSignerFieldsAfterSign: lockAfterSign,
+        )) {
+          continue;
+        }
+
         final fieldKey = field.effectiveFieldKey;
         final value = _formValues[fieldKey];
         final forceRequired = FormsConditionalEngine.evaluatesToRequired(
@@ -189,11 +277,34 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
   }
 
   /// Builds a structured [FormSubmissionResult] from current form values,
-  /// signatures, and resolved context bindings (also useful for live PDF export).
+  /// merged prior + new signatures, signer completion state, and resolved
+  /// context bindings.
   FormSubmissionResult buildSubmissionResult() {
     final now = DateTime.now();
-    final extractedSignatures = <String, String>{};
-    final extractedInitials = <String, String>{};
+    final existing = widget.existingSubmission;
+    final policy = _effectivePolicy;
+
+    final extractedSignatures = <String, String>{
+      ...?existing?.signatures,
+    };
+    final extractedInitials = <String, String>{
+      ...?existing?.initials,
+    };
+    final completedSet = <FormSignerRole>{
+      ..._priorCompletedSigners,
+    };
+    final signerRecords = <String, FormSignerRecord>{
+      ...?existing?.signerRecords,
+    };
+
+    final submittedByName =
+        (widget.audienceRole == FormAudienceRole.provider
+                ? widget.formContext.resolveValue('provider.name')
+                : widget.audienceRole == FormAudienceRole.clinicStaff ||
+                        widget.audienceRole == FormAudienceRole.clinicAdmin
+                    ? widget.formContext.resolveValue('clinic.name')
+                    : widget.formContext.resolveValue('patient.full_name'))
+            ?.toString();
 
     for (final section in widget.formDefinition.sections) {
       for (final field in section.fields) {
@@ -203,41 +314,98 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
         final strVal = raw.toString().trim();
         if (strVal.isEmpty) continue;
         if (field.type == FormDynamicFieldType.signature) {
-          final roleKey = field.signerRole.value;
+          if (!SkinSyncSignatureCodec.hasSignatureValue(strVal)) continue;
+          final role = field.signerRole;
+          final roleKey = role.value;
           extractedSignatures[roleKey] = strVal;
           extractedSignatures[key] = strVal;
+          completedSet.add(role);
+
+          if (!signerRecords.containsKey(roleKey) ||
+              role.matchesAudienceRole(widget.audienceRole)) {
+            signerRecords[roleKey] = FormSignerRecord(
+              role: role,
+              signerName: submittedByName,
+              signedAt: now,
+              signatureData: strVal,
+            );
+          }
         } else if (field.type == FormDynamicFieldType.initials) {
           extractedInitials[key] = strVal;
         }
       }
     }
 
+    final requiredSigners = policy.requiredSigners;
+    final completedSigners = <FormSignerRole>[
+      ...requiredSigners.where(completedSet.contains),
+      ...completedSet.where((r) => !requiredSigners.contains(r)),
+    ];
+    final pendingSigners = requiredSigners
+        .where((r) => !completedSet.contains(r))
+        .toList();
+
+    final FormSubmissionStatus resolvedStatus;
+    if (requiredSigners.isNotEmpty) {
+      if (pendingSigners.isEmpty) {
+        resolvedStatus = FormSubmissionStatus.signed;
+      } else if (completedSigners.isNotEmpty) {
+        resolvedStatus = FormSubmissionStatus.partiallySigned;
+      } else {
+        resolvedStatus = FormSubmissionStatus.submitted;
+      }
+    } else {
+      resolvedStatus = extractedSignatures.isNotEmpty
+          ? FormSubmissionStatus.signed
+          : FormSubmissionStatus.submitted;
+    }
+
     final snapshot = widget.formContext.toFlatStringMap();
-    final submittedByName =
-        (widget.audienceRole == FormAudienceRole.provider
-                ? widget.formContext.resolveValue('provider.name')
-                : widget.formContext.resolveValue('patient.full_name'))
-            ?.toString();
 
     final submission = FormSubmissionModel(
-      submissionId: 'sub_${now.millisecondsSinceEpoch}',
-      templateId: widget.formDefinition.id,
-      templateVersionId: widget.formDefinition.versionId ?? 'ver_current',
+      submissionId:
+          (existing != null &&
+              existing.submissionId.isNotEmpty &&
+              existing.submissionId != 'sub_0')
+          ? existing.submissionId
+          : 'sub_${now.millisecondsSinceEpoch}',
+      templateId: widget.formDefinition.id ?? existing?.templateId,
+      templateVersionId:
+          widget.formDefinition.versionId ??
+          existing?.templateVersionId ??
+          'ver_current',
       templateVersion: widget.formDefinition.version,
-      status: extractedSignatures.isNotEmpty
-          ? FormSubmissionStatus.signed
-          : FormSubmissionStatus.submitted,
+      patientId: existing?.patientId,
+      clinicId: existing?.clinicId,
+      providerId: existing?.providerId,
+      appointmentId: existing?.appointmentId,
+      treatmentRequestId: existing?.treatmentRequestId,
+      treatmentPlanId: existing?.treatmentPlanId,
+      treatmentSessionId: existing?.treatmentSessionId,
+      status: resolvedStatus,
       submittedByRole: widget.audienceRole,
       submittedByName: submittedByName,
       submittedAt: now,
       responses: Map<String, dynamic>.from(_formValues),
       signatures: extractedSignatures,
       initials: extractedInitials,
+      requiredSigners: requiredSigners,
+      completedSigners: completedSigners,
+      signerRecords: signerRecords,
+      signingOrder: policy.signingOrder,
+      isLockedOverride:
+          resolvedStatus == FormSubmissionStatus.signed &&
+          policy.lockOnAllRequiredSigned,
       auditMetadata: <String, dynamic>{
+        ...?existing?.auditMetadata,
         'template_sku': widget.formDefinition.globalSku,
         'template_version': widget.formDefinition.version,
         'submitted_role': widget.audienceRole.value,
         'signed_at_iso': now.toUtc().toIso8601String(),
+        'required_signers': requiredSigners.map((r) => r.value).toList(),
+        'completed_signers': completedSigners.map((r) => r.value).toList(),
+        'pending_signers': pendingSigners.map((r) => r.value).toList(),
+        'signing_order': policy.signingOrder.value,
         'resolved_context_snapshot': snapshot,
       },
     );
@@ -247,6 +415,127 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
       submission: submission,
       formContext: widget.formContext,
       resolvedContextSnapshot: snapshot,
+    );
+  }
+
+  Widget _buildSigningProgressBanner(BuildContext context) {
+    final requiredSigners = _effectivePolicy.requiredSigners;
+    if (requiredSigners.length <= 1) {
+      return const SizedBox.shrink();
+    }
+    final completed = _priorCompletedSigners;
+    final pending = requiredSigners
+        .where((r) => !completed.contains(r))
+        .toList();
+    final isLocked = _isEffectivelyReadOnly && pending.isEmpty;
+
+    return Container(
+      margin: EdgeInsets.only(bottom: context.h(16)),
+      padding: EdgeInsets.all(context.w(14)),
+      decoration: BoxDecoration(
+        color: isLocked
+            ? Colors.green.withValues(alpha: 0.08)
+            : CustomColors.purple.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(context.r(14)),
+        border: Border.all(
+          color: isLocked
+              ? Colors.green.withValues(alpha: 0.35)
+              : CustomColors.purple.withValues(alpha: 0.25),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(
+                isLocked ? Icons.lock_rounded : Icons.draw_outlined,
+                size: context.sp(16),
+                color: isLocked ? Colors.green.shade800 : CustomColors.purple,
+              ),
+              SizedBox(width: context.w(8)),
+              Expanded(
+                child: Text(
+                  isLocked
+                      ? 'All required signatures completed • Document Locked'
+                      : 'Multi-Party Signature Required (${completed.length}/${requiredSigners.length} signed)',
+                  style: CustomFonts.interDarkGrey13w600.copyWith(
+                    color: isLocked
+                        ? Colors.green.shade900
+                        : CustomColors.navy,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: context.h(10)),
+          Wrap(
+            spacing: context.w(8),
+            runSpacing: context.h(6),
+            children: requiredSigners.map((role) {
+              final signed = completed.contains(role);
+              final isCurrentTurn =
+                  !signed &&
+                  !_isEffectivelyReadOnly &&
+                  role.matchesAudienceRole(widget.audienceRole);
+              final bgColor = signed
+                  ? Colors.green.withValues(alpha: 0.14)
+                  : isCurrentTurn
+                  ? CustomColors.navy.withValues(alpha: 0.12)
+                  : Colors.grey.withValues(alpha: 0.12);
+              final fgColor = signed
+                  ? Colors.green.shade800
+                  : isCurrentTurn
+                  ? CustomColors.navy
+                  : CustomColors.grey;
+              final icon = signed
+                  ? Icons.check_circle_rounded
+                  : isCurrentTurn
+                  ? Icons.edit_rounded
+                  : Icons.schedule_rounded;
+              final statusSuffix = signed
+                  ? 'Signed'
+                  : isCurrentTurn
+                  ? 'Your Turn'
+                  : 'Pending';
+
+              return Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: context.w(10),
+                  vertical: context.h(5),
+                ),
+                decoration: BoxDecoration(
+                  color: bgColor,
+                  borderRadius: BorderRadius.circular(context.r(20)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(icon, size: context.sp(13), color: fgColor),
+                    SizedBox(width: context.w(5)),
+                    Text(
+                      '${role.shortLabel}: $statusSuffix',
+                      style: CustomFonts.interDarkGrey12w600.copyWith(
+                        color: fgColor,
+                        fontSize: context.sp(11.5),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+          if (!isLocked && pending.length > 1) ...[
+            SizedBox(height: context.h(8)),
+            Text(
+              'Final locked PDF will be generated automatically once all ${requiredSigners.length} parties sign.',
+              style: CustomFonts.interGrey12w400.copyWith(
+                fontSize: context.sp(11),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -266,6 +555,10 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
     }
 
     final condValues = _conditionalLookupValues();
+    final priorSigned = _priorCompletedSigners;
+    final lockAfterSign = _effectivePolicy.lockSignerFieldsAfterSign;
+    final readOnly = _isEffectivelyReadOnly;
+
     final visibleSections = widget.formDefinition.sections.where((section) {
       if (!FormsPermissionResolver.isSectionVisible(section, widget.audienceRole)) {
         return false;
@@ -301,6 +594,8 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
           ],
           SizedBox(height: context.h(18)),
         ],
+        if (widget.showSigningProgressBanner)
+          _buildSigningProgressBanner(context),
         ...visibleSections.map((section) {
           return Container(
             margin: EdgeInsets.only(bottom: context.h(18)),
@@ -354,7 +649,9 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
                   final isEditable = FormsPermissionResolver.canEditField(
                     field,
                     widget.audienceRole,
-                    widget.isReadOnly,
+                    readOnly,
+                    completedSigners: priorSigned,
+                    lockSignerFieldsAfterSign: lockAfterSign,
                   );
 
                   final parsedLabel = FormsBindingResolver.parseTemplateString(
@@ -373,10 +670,13 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
                         condValues,
                         formContext: widget.formContext,
                       );
+                  final isRoleRequired =
+                      isEditable &&
+                      (field.isRequired || forceRequired);
                   final parsedField = field.copyWith(
                     label: parsedLabel,
                     helpText: parsedHelp,
-                    isRequired: field.isRequired || forceRequired,
+                    isRequired: isRoleRequired,
                   );
 
                   return FormWidgetRendererDispatcher.renderField(
@@ -394,7 +694,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
             ),
           );
         }),
-        if (!widget.isReadOnly &&
+        if (!readOnly &&
             (widget.onSubmit != null || widget.onSubmissionResult != null)) ...[
           SizedBox(height: context.h(8)),
           CustomButton(

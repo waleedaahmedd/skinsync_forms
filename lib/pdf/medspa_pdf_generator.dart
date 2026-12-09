@@ -1245,6 +1245,46 @@ class MedSpaPdfGenerator {
           ],
         ),
         build: (context) => <pw.Widget>[
+          if (submission.isPartiallySigned ||
+              (submission.requiredSigners.isNotEmpty &&
+                  !submission.isFinalExecution)) ...<pw.Widget>[
+            pw.Container(
+              width: double.infinity,
+              margin: const pw.EdgeInsets.only(bottom: 12),
+              padding: const pw.EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 8,
+              ),
+              decoration: pw.BoxDecoration(
+                color: PdfColor.fromHex('#FFF7ED'),
+                border: pw.Border.all(
+                  color: PdfColor.fromHex('#F97316'),
+                  width: 1,
+                ),
+                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+              ),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: <pw.Widget>[
+                  pw.Text(
+                    'DRAFT PREVIEW — NOT FINAL EXECUTED DOCUMENT',
+                    style: pw.TextStyle(
+                      fontSize: 9,
+                      fontWeight: pw.FontWeight.bold,
+                      color: PdfColor.fromHex('#C2410C'),
+                    ),
+                  ),
+                  pw.Text(
+                    submission.pendingSignersSummary,
+                    style: pw.TextStyle(
+                      fontSize: 8.5,
+                      color: PdfColor.fromHex('#9A3412'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           // Fixed Branded Document Letterhead (Clinic or SkinSync Ai fallback)
           pw.Container(
             padding: const pw.EdgeInsets.all(14),

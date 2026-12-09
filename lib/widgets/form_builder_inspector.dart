@@ -170,6 +170,8 @@ class SkinSyncFormInspector extends StatelessWidget {
           onChanged: (v) => onUpdateForm(form.copyWith(submitLabel: v)),
         ),
       ),
+      const Divider(height: 28, color: CustomColors.divider),
+      _buildSigningWorkflowSection(),
       if (selectedSection != null) ...<Widget>[
         const Divider(height: 28, color: CustomColors.divider),
         _sectionHeading('Active Section Settings', Icons.view_agenda_outlined),
@@ -369,7 +371,14 @@ class SkinSyncFormInspector extends StatelessWidget {
                 )
                 .toList(),
             onChanged: (val) {
-              if (val != null) onUpdateField(field.copyWith(signerRole: val));
+              if (val != null) {
+                onUpdateField(
+                  field.copyWith(
+                    signerRole: val,
+                    rolePermissions: FieldRolePermissions.forSignerRole(val),
+                  ),
+                );
+              }
             },
           ),
         ),
@@ -1043,21 +1052,174 @@ class SkinSyncFormInspector extends StatelessWidget {
     );
   }
 
+  Widget _buildSigningWorkflowSection() {
+    final policy = form.effectiveSigningPolicy;
+    final signers = policy.requiredSigners;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _sectionHeading('Signing & Lock Workflow', Icons.verified_user_outlined),
+        const SizedBox(height: 8),
+        Text(
+          'Required Signers (auto-synced from required signature widgets):',
+          style: SkinSyncFormUi.textStyle(
+            size: 11.5,
+            weight: FontWeight.w500,
+            color: CustomColors.grey,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (signers.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: CustomColors.offWhite,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: CustomColors.divider),
+            ),
+            child: Text(
+              'No required signature widgets yet. Add Patient, Provider, or Clinic Staff signature pads from the Widget Library.',
+              style: SkinSyncFormUi.textStyle(
+                size: 11.5,
+                color: CustomColors.grey,
+              ),
+            ),
+          )
+        else
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: List<Widget>.generate(signers.length, (index) {
+              final role = signers[index];
+              final label = policy.signingOrder == FormSigningOrder.sequential &&
+                      signers.length > 1
+                  ? '${index + 1}. ${role.shortLabel}'
+                  : role.shortLabel;
+              return SkinSyncFormUi.badge(
+                label: label,
+                background: CustomColors.lightPurple,
+                foreground: CustomColors.purple,
+              );
+            }),
+          ),
+        if (signers.length > 1) ...<Widget>[
+          const SizedBox(height: 12),
+          _labeledField(
+            label: 'Signing Order',
+            child: DropdownButtonFormField<FormSigningOrder>(
+              initialValue: policy.signingOrder,
+              isExpanded: true,
+              decoration: SkinSyncFormUi.inputDecoration(),
+              items: FormSigningOrder.values
+                  .map(
+                    (order) => DropdownMenuItem<FormSigningOrder>(
+                      value: order,
+                      child: Text(
+                        order.label,
+                        style: SkinSyncFormUi.textStyle(size: 12.5),
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (next) {
+                if (next == null) return;
+                onUpdateForm(
+                  form.copyWith(
+                    signingPolicy: policy.copyWith(signingOrder: next),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(
+              'Lock & Generate Final PDF After All Sign',
+              style: SkinSyncFormUi.textStyle(
+                size: 12,
+                weight: FontWeight.w600,
+              ),
+            ),
+            subtitle: Text(
+              'Keeps submission in JSON until all ${signers.length} required signers sign.',
+              style: SkinSyncFormUi.textStyle(
+                size: 11,
+                color: CustomColors.grey,
+              ),
+            ),
+            value: policy.lockOnAllRequiredSigned,
+            activeTrackColor: CustomColors.purple,
+            onChanged: (val) {
+              onUpdateForm(
+                form.copyWith(
+                  signingPolicy: policy.copyWith(lockOnAllRequiredSigned: val),
+                ),
+              );
+            },
+          ),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(
+              'Lock Prior Signer Answers',
+              style: SkinSyncFormUi.textStyle(
+                size: 12,
+                weight: FontWeight.w600,
+              ),
+            ),
+            subtitle: Text(
+              'Prevents co-signers from editing answers after Patient signs.',
+              style: SkinSyncFormUi.textStyle(
+                size: 11,
+                color: CustomColors.grey,
+              ),
+            ),
+            value: policy.lockSignerFieldsAfterSign,
+            activeTrackColor: CustomColors.purple,
+            onChanged: (val) {
+              onUpdateForm(
+                form.copyWith(
+                  signingPolicy:
+                      policy.copyWith(lockSignerFieldsAfterSign: val),
+                ),
+              );
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _buildRolePermissionsSection(FormDynamicFieldModel field) {
     final perms = field.rolePermissions;
+    const configurableRoles = <FormAudienceRole>[
+      FormAudienceRole.patient,
+      FormAudienceRole.provider,
+      FormAudienceRole.clinicStaff,
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         _sectionHeading('Role Permissions', Icons.admin_panel_settings_outlined),
         const SizedBox(height: 8),
+        Text(
+          'Visible To',
+          style: SkinSyncFormUi.textStyle(
+            size: 11.5,
+            weight: FontWeight.w600,
+            color: CustomColors.grey,
+          ),
+        ),
+        const SizedBox(height: 6),
         Wrap(
           spacing: 6,
           runSpacing: 6,
-          children: <FormAudienceRole>[
-            FormAudienceRole.patient,
-            FormAudienceRole.provider,
-            FormAudienceRole.clinicStaff,
-          ].map((role) {
+          children: configurableRoles.map((role) {
             final visible = perms.isVisibleFor(role);
             return FilterChip(
               label: Text(
@@ -1090,6 +1252,54 @@ class SkinSyncFormInspector extends StatelessWidget {
             );
           }).toList(),
         ),
+        if (field.type != FormDynamicFieldType.signature) ...<Widget>[
+          const SizedBox(height: 10),
+          Text(
+            'Editable By',
+            style: SkinSyncFormUi.textStyle(
+              size: 11.5,
+              weight: FontWeight.w600,
+              color: CustomColors.grey,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: configurableRoles.map((role) {
+              final editable = perms.isEditableFor(role);
+              return FilterChip(
+                label: Text(
+                  role.label,
+                  style: SkinSyncFormUi.textStyle(
+                    size: 11.5,
+                    weight: FontWeight.w600,
+                    color: editable ? CustomColors.navy : CustomColors.grey,
+                  ),
+                ),
+                selected: editable,
+                selectedColor: CustomColors.navy.withValues(alpha: 0.14),
+                onSelected: (checked) {
+                  final updatedRoles = Set<FormAudienceRole>.from(
+                    perms.editableBy,
+                  );
+                  if (checked) {
+                    updatedRoles.add(role);
+                  } else {
+                    updatedRoles.remove(role);
+                  }
+                  onUpdateField(
+                    field.copyWith(
+                      rolePermissions: perms.copyWith(
+                        editableBy: updatedRoles.toList(),
+                      ),
+                    ),
+                  );
+                },
+              );
+            }).toList(),
+          ),
+        ],
       ],
     );
   }
