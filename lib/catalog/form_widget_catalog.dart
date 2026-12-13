@@ -1414,6 +1414,20 @@ class FormWidgetLibraryCatalog {
       badge: 'E-Sign • Clinic',
     ),
     FormWidgetBlueprint(
+      id: 'consent_skinsync_admin_signature',
+      category: FormWidgetLibraryCategory.consentLegal,
+      title: 'SkinSync Admin / Representative Signature',
+      subtitle:
+          'Electronic counter-signature pad for SkinSync authorized representative (BAA / MSA)',
+      icon: Icons.admin_panel_settings_outlined,
+      fieldType: FormDynamicFieldType.signature,
+      defaultFieldKey: 'form.skinsync_admin_signature',
+      signerRole: FormSignerRole.skinsyncAdmin,
+      isRequired: true,
+      rolePermissions: FieldRolePermissions.skinsyncAdminSignature,
+      badge: 'E-Sign • SkinSync Admin',
+    ),
+    FormWidgetBlueprint(
       id: 'document_effective_date',
       category: FormWidgetLibraryCategory.consentLegal,
       title: 'Notice / Document Effective Date',

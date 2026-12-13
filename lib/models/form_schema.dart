@@ -205,6 +205,11 @@ enum FormSignerRole {
   patient('patient', 'Patient', 'Patient'),
   provider('provider', 'Provider / Practitioner', 'Provider'),
   clinicWitness('clinic_witness', 'Clinic Witness / Staff', 'Clinic Staff'),
+  skinsyncAdmin(
+    'skinsync_admin',
+    'SkinSync Admin / Representative',
+    'SkinSync Admin',
+  ),
   guardian('guardian', 'Parent / Legal Guardian', 'Guardian');
 
   const FormSignerRole(this.value, this.label, this.shortLabel);
@@ -223,6 +228,8 @@ enum FormSignerRole {
         return FormAudienceRole.provider;
       case FormSignerRole.clinicWitness:
         return FormAudienceRole.clinicStaff;
+      case FormSignerRole.skinsyncAdmin:
+        return FormAudienceRole.superAdmin;
     }
   }
 
@@ -237,6 +244,8 @@ enum FormSignerRole {
       case FormSignerRole.clinicWitness:
         return audienceRole == FormAudienceRole.clinicStaff ||
             audienceRole == FormAudienceRole.clinicAdmin;
+      case FormSignerRole.skinsyncAdmin:
+        return audienceRole == FormAudienceRole.superAdmin;
     }
   }
 
@@ -260,9 +269,17 @@ enum FormSignerRole {
       case 'clinic':
       case 'clinic_staff':
       case 'clinic_admin':
+      case 'clinic_owner':
       case 'staff':
       case 'witness':
         return FormSignerRole.clinicWitness;
+      case 'skinsync_admin':
+      case 'super_admin':
+      case 'admin':
+      case 'skinsync':
+      case 'skinsync_rep':
+      case 'platform_admin':
+        return FormSignerRole.skinsyncAdmin;
       default:
         for (final role in FormSignerRole.values) {
           if (role.value == v || role.name.toLowerCase() == v) {
@@ -2833,6 +2850,18 @@ class FieldRolePermissions {
     ],
   );
 
+  static const FieldRolePermissions skinsyncAdminSignature = FieldRolePermissions(
+    visibleTo: <FormAudienceRole>[
+      FormAudienceRole.patient,
+      FormAudienceRole.provider,
+      FormAudienceRole.clinicStaff,
+      FormAudienceRole.clinicAdmin,
+      FormAudienceRole.superAdmin,
+    ],
+    editableBy: <FormAudienceRole>[FormAudienceRole.superAdmin],
+    requiredFor: <FormAudienceRole>[FormAudienceRole.superAdmin],
+  );
+
   /// Returns canonical role permissions for a signature field owned by [role].
   static FieldRolePermissions forSignerRole(FormSignerRole role) {
     switch (role) {
@@ -2843,6 +2872,8 @@ class FieldRolePermissions {
         return providerSignature;
       case FormSignerRole.clinicWitness:
         return clinicWitnessSignature;
+      case FormSignerRole.skinsyncAdmin:
+        return skinsyncAdminSignature;
     }
   }
 
