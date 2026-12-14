@@ -1,6 +1,7 @@
 import 'package:skinsync_ui_kit/skinsync_ui_kit.dart';
 import '../catalog/form_widget_catalog.dart';
 import '../models/form_schema.dart';
+import 'form_placement_widgets.dart';
 import 'form_ui_tokens.dart';
 
 /// Right-hand Properties Inspector for [SkinSyncFormBuilder].
@@ -18,6 +19,7 @@ class SkinSyncFormInspector extends StatelessWidget {
     required this.onUpdateForm,
     required this.onUpdateSection,
     required this.onUpdateField,
+    this.onBackToFormSettings,
     super.key,
   });
 
@@ -29,6 +31,7 @@ class SkinSyncFormInspector extends StatelessWidget {
   final ValueChanged<FormDefinitionModel> onUpdateForm;
   final ValueChanged<FormSectionModel> onUpdateSection;
   final ValueChanged<FormDynamicFieldModel> onUpdateField;
+  final VoidCallback? onBackToFormSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +52,24 @@ class SkinSyncFormInspector extends StatelessWidget {
             ),
             child: Row(
               children: <Widget>[
+                if (selectedField != null && onBackToFormSettings != null) ...<Widget>[
+                  Tooltip(
+                    message: 'Back to Form Settings',
+                    child: InkWell(
+                      onTap: onBackToFormSettings,
+                      borderRadius: BorderRadius.circular(6),
+                      child: const Padding(
+                        padding: EdgeInsets.all(4),
+                        child: Icon(
+                          Icons.arrow_back_rounded,
+                          size: 17,
+                          color: CustomColors.purple,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                ],
                 Icon(
                   selectedField != null
                       ? Icons.tune_rounded
@@ -170,6 +191,8 @@ class SkinSyncFormInspector extends StatelessWidget {
           onChanged: (v) => onUpdateForm(form.copyWith(submitLabel: v)),
         ),
       ),
+      const Divider(height: 28, color: CustomColors.divider),
+      _buildWorkflowPlacementSection(),
       const Divider(height: 28, color: CustomColors.divider),
       _buildSigningWorkflowSection(),
       if (selectedSection != null) ...<Widget>[
@@ -1048,6 +1071,30 @@ class SkinSyncFormInspector extends StatelessWidget {
             ),
           ],
         ],
+      ],
+    );
+  }
+
+  Widget _buildWorkflowPlacementSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _sectionHeading('Where This Form Opens', Icons.place_outlined),
+        const SizedBox(height: 6),
+        Text(
+          'Select where this form is available across SkinSync apps (at least one required).',
+          style: SkinSyncFormUi.textStyle(
+            size: 11.5,
+            weight: FontWeight.w500,
+            color: CustomColors.grey,
+          ),
+        ),
+        const SizedBox(height: 10),
+        SkinSyncFormPlacementSelector(
+          selectedContexts: form.supportedContexts,
+          onChanged: (next) =>
+              onUpdateForm(form.copyWith(supportedContexts: next)),
+        ),
       ],
     );
   }

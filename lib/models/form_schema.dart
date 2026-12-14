@@ -80,6 +80,72 @@ enum FormContextType {
   final String value;
   final String label;
 
+  /// Explicit placement label shown inside Form Builder settings.
+  String get placementLabel {
+    switch (this) {
+      case FormContextType.patient:
+        return 'Patient Profile';
+      case FormContextType.patientOnboarding:
+        return 'Patient Onboarding';
+      case FormContextType.clinic:
+        return 'Clinic Profile';
+      case FormContextType.provider:
+        return 'Provider Profile';
+      case FormContextType.appointment:
+        return 'Appointment';
+      case FormContextType.treatmentRequest:
+        return 'Treatment Request';
+      case FormContextType.treatmentPlan:
+        return 'Treatment Plan';
+      case FormContextType.treatmentSession:
+        return 'Treatment Session';
+      case FormContextType.followUp:
+        return 'Follow-Up';
+    }
+  }
+
+  /// Concise badge label for compact form listing tables and cards.
+  String get shortLabel {
+    switch (this) {
+      case FormContextType.patient:
+        return 'Patient Profile';
+      case FormContextType.patientOnboarding:
+        return 'Onboarding';
+      case FormContextType.clinic:
+        return 'Clinic';
+      case FormContextType.provider:
+        return 'Provider';
+      case FormContextType.appointment:
+        return 'Appointment';
+      case FormContextType.treatmentRequest:
+        return 'Treatment Req.';
+      case FormContextType.treatmentPlan:
+        return 'Treatment Plan';
+      case FormContextType.treatmentSession:
+        return 'Session';
+      case FormContextType.followUp:
+        return 'Follow-Up';
+    }
+  }
+
+  /// Whether this context belongs to Profile / Account level rather than
+  /// Appointment / Treatment clinical execution.
+  bool get isProfileLevel {
+    switch (this) {
+      case FormContextType.patient:
+      case FormContextType.patientOnboarding:
+      case FormContextType.clinic:
+      case FormContextType.provider:
+        return true;
+      case FormContextType.appointment:
+      case FormContextType.treatmentRequest:
+      case FormContextType.treatmentPlan:
+      case FormContextType.treatmentSession:
+      case FormContextType.followUp:
+        return false;
+    }
+  }
+
   static FormContextType fromString(String? val) {
     final v = val?.toLowerCase().trim();
     return FormContextType.values.firstWhere(
@@ -3990,9 +4056,41 @@ class FormDefinitionModel {
     );
   }
 
-  static List<FormContextType> _defaultContextsForCategory(String? catKey) {
-    final lower = (catKey ?? '').toLowerCase();
-    if (lower.contains('patient') || lower.contains('intake')) {
+  /// Smart category-aligned default workflow placements when a form has not
+  /// yet specified explicit `supported_contexts`.
+  static List<FormContextType> defaultContextsForCategory(String? catKey) {
+    final lower = (catKey ?? '').toLowerCase().trim();
+    if (lower == 'skinsync_to_clinic' ||
+        lower == 'clinic_to_skinsync' ||
+        lower == 'internal_compliance') {
+      return const <FormContextType>[FormContextType.clinic];
+    }
+    if (lower == 'employee_hr') {
+      return const <FormContextType>[
+        FormContextType.provider,
+        FormContextType.clinic,
+      ];
+    }
+    if (lower == 'skinsync_to_patient' || lower == 'patient_to_skinsync') {
+      return const <FormContextType>[
+        FormContextType.patient,
+        FormContextType.patientOnboarding,
+      ];
+    }
+    if (lower == 'website_public_policies') {
+      return const <FormContextType>[
+        FormContextType.patient,
+        FormContextType.clinic,
+      ];
+    }
+    if (lower == 'clinic_to_patient' || lower == 'patient_to_clinic') {
+      return const <FormContextType>[
+        FormContextType.patient,
+        FormContextType.appointment,
+        FormContextType.treatmentSession,
+      ];
+    }
+    if (lower.contains('intake')) {
       return const <FormContextType>[
         FormContextType.patient,
         FormContextType.patientOnboarding,
@@ -4013,6 +4111,9 @@ class FormDefinitionModel {
       FormContextType.treatmentSession,
     ];
   }
+
+  static List<FormContextType> _defaultContextsForCategory(String? catKey) =>
+      defaultContextsForCategory(catKey);
 
   final int? id;
   final String name;

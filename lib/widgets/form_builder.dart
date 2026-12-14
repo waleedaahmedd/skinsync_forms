@@ -9,6 +9,7 @@ import '../models/form_submission.dart';
 import 'form_builder_inspector.dart';
 import 'form_contract_dialogs.dart';
 import 'form_document_header.dart';
+import 'form_placement_widgets.dart';
 import 'form_preview_view.dart';
 import 'form_ui_tokens.dart';
 import 'signed_pdf_viewer.dart';
@@ -945,6 +946,8 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
                 },
                 onUpdateSection: _updateSection,
                 onUpdateField: _updateField,
+                onBackToFormSettings: () =>
+                    setState(() => _selectedFieldId = null),
               ),
           ],
         );
@@ -1538,6 +1541,37 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
                       _mutateForm(
                         _form.copyWith(description: v),
                         recordUndo: false,
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: <Widget>[
+                      const Icon(
+                        Icons.place_outlined,
+                        size: 14,
+                        color: CustomColors.purple,
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          'Where This Form Opens (Workflow Placement)',
+                          style: SkinSyncFormUi.textStyle(
+                            size: 11.5,
+                            weight: FontWeight.w600,
+                            color: CustomColors.grey,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  SkinSyncFormPlacementSelector(
+                    selectedContexts: _form.supportedContexts,
+                    compact: true,
+                    onChanged: (next) {
+                      _mutateForm(
+                        _form.copyWith(supportedContexts: next),
                       );
                     },
                   ),

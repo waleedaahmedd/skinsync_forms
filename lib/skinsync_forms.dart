@@ -26,6 +26,7 @@ export 'widgets/form_document_header.dart';
 export 'widgets/form_renderer.dart';
 export 'widgets/form_builder.dart';
 export 'widgets/form_builder_inspector.dart';
+export 'widgets/form_placement_widgets.dart';
 export 'widgets/form_preview_view.dart';
 export 'widgets/signed_pdf_viewer.dart';
 export 'widgets/signature_pad_field.dart';
