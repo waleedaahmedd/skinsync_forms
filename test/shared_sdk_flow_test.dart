@@ -29,11 +29,14 @@ void main() {
         '../form_templates/SS-025_Provider_Pretreatment_Confirmation_v1.1.md',
         '../form_templates/SS-029_Appointment_Payment_Authorization_v1.1.md',
         '../form_templates/SS-030_Post-Treatment_Packet_v1.1.md',
+        '../form_templates/Master BAA.md',
+        '../form_templates/SS-013_Reciprocal_Business_Associate_Agreement_2026.md',
+        '../form_templates/SS-014_Reciprocal_Clinic_Data_Use_and_Participation_Addendum_2026-08-23.md',
       ];
 
       expect(FormWidgetLibraryCategory.values.length, 7);
-      expect(FormWidgetLibraryCatalog.allWidgets.length, 33);
-      expect(FormWidgetLibraryCatalog.templateBindingKeys.length, 74);
+      expect(FormWidgetLibraryCatalog.allWidgets.length, 34);
+      expect(FormWidgetLibraryCatalog.templateBindingKeys.length, 84);
       expect(FormWidgetLibraryCatalog.templateBindingNamespaces.length, 5);
 
       final grouped = FormWidgetLibraryCatalog.groupedByCategory();
@@ -111,7 +114,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Starter section auto-created with Clinic Legal Name + Patient Full Name
-      expect(find.text('Widget Library (33)'), findsOneWidget);
+      expect(find.text('Widget Library (34)'), findsOneWidget);
       expect(find.text('Clinic & Patient Identity'), findsWidgets);
 
       // Add a Short Text Field from the left palette

@@ -352,7 +352,35 @@ class FormWidgetLibraryCatalog {
           label: 'Clinic Legal Name',
           group: 'Clinic',
           namespace: FormBindingNamespace.clinic,
-          sampleValue: 'SkinSync Aesthetic Clinic — Beverly Hills',
+          sampleValue: 'SkinSync Aesthetic Clinic - Beverly Hills',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.legal_name',
+          label: 'Clinic Legal Entity Name',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue: 'SkinSync Aesthetic Clinic LLC',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.owner_name',
+          label: 'Clinic Authorized Representative Name',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue: 'Dr. Elena Rostova',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.owner_email',
+          label: 'Clinic Authorized Representative Email',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue: 'owner@skinsyncclinic.com',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.owner_title',
+          label: 'Clinic Authorized Representative Title',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue: 'Clinic Owner / Medical Director',
         ),
         FormTemplateBindingKey(
           key: 'clinic.phone',
@@ -388,6 +416,35 @@ class FormWidgetLibraryCatalog {
           group: 'Clinic',
           namespace: FormBindingNamespace.clinic,
           sampleValue: 'privacy@skinsyncclinic.com',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.npi',
+          label: 'Clinic Organization NPI',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue: '1234567890',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.entity_provider_status',
+          label: 'Clinic Entity / Provider Status',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue: 'Organization health care provider',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.security_contact',
+          label: 'Clinic Security / Incident Contact',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue:
+              'Security / Incident Contact; 450 N Bedford Dr, Suite 300, Beverly Hills, CA 90210; +1 (310) 555-0142',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.approved_data_locations',
+          label: 'Clinic Approved Data Locations',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue: 'United States only unless separately approved in writing',
         ),
         FormTemplateBindingKey(
           key: 'clinic.cancellation_refund_policy',
@@ -776,6 +833,20 @@ class FormWidgetLibraryCatalog {
           namespace: FormBindingNamespace.form,
           sampleValue: 'Package v1.1',
         ),
+        FormTemplateBindingKey(
+          key: 'form.skinsync_signer_name',
+          label: 'SkinSync Authorized Representative Name',
+          group: 'Document',
+          namespace: FormBindingNamespace.form,
+          sampleValue: 'SkinSync Authorized Representative',
+        ),
+        FormTemplateBindingKey(
+          key: 'form.skinsync_signer_title',
+          label: 'SkinSync Authorized Representative Title',
+          group: 'Document',
+          namespace: FormBindingNamespace.form,
+          sampleValue: 'Authorized Representative, SkinSync AI, Inc.',
+        ),
       ];
 
   static FormTemplateBindingKey? findBindingKey(String? key) {
@@ -820,12 +891,22 @@ class FormWidgetLibraryCatalog {
         'zip': '60602',
       },
       clinicData: <String, dynamic>{
-        'name': 'SkinSync Aesthetic Clinic — Beverly Hills',
+        'name': 'SkinSync Aesthetic Clinic - Beverly Hills',
+        'legal_name': 'SkinSync Aesthetic Clinic LLC',
+        'owner_name': 'Dr. Elena Rostova',
+        'owner_email': 'owner@skinsyncclinic.com',
+        'owner_title': 'Clinic Owner / Medical Director',
         'phone': '+1 (310) 555-0199',
         'email': 'concierge@skinsyncclinic.com',
         'address': '450 N Bedford Dr, Suite 300, Beverly Hills, CA 90210',
         'privacy_officer_phone': '+1 (310) 555-0142',
         'privacy_officer_email': 'privacy@skinsyncclinic.com',
+        'npi': '1234567890',
+        'entity_provider_status': 'Organization health care provider',
+        'security_contact':
+            'Security / Incident Contact; 450 N Bedford Dr, Suite 300, Beverly Hills, CA 90210; +1 (310) 555-0142',
+        'approved_data_locations':
+            'United States only unless separately approved in writing',
         'cancellation_refund_policy':
             'Cancellations made at least 24 hours before the appointment are eligible for a full refund or reschedule.',
         'policy_version': 'Policy v2.1',
@@ -940,6 +1021,11 @@ class FormWidgetLibraryCatalog {
         'document.signed_date': 'Nov 29, 2026 10:30 AM',
         'signed_package_version': 'Package v1.1',
         'document.signed_package_version': 'Package v1.1',
+        'skinsync_signer_name': 'SkinSync Authorized Representative',
+        'form.skinsync_signer_name': 'SkinSync Authorized Representative',
+        'skinsync_signer_title': 'Authorized Representative, SkinSync AI, Inc.',
+        'form.skinsync_signer_title':
+            'Authorized Representative, SkinSync AI, Inc.',
       },
     );
   }

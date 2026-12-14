@@ -1206,6 +1206,7 @@ class MedSpaPdfGenerator {
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
+        maxPages: 50,
         margin: const pw.EdgeInsets.all(32),
         header: (context) => pw.Padding(
           padding: const pw.EdgeInsets.only(bottom: 8),
