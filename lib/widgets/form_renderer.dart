@@ -152,18 +152,30 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
           }
         }
 
-        if (mergedInitial.containsKey(fieldKey)) {
+        if (field.type == FormDynamicFieldType.signature) {
+          final initialSig = mergedInitial.containsKey(fieldKey)
+              ? mergedInitial[fieldKey]
+              : mergedInitial[field.id];
+          if (SkinSyncSignatureCodec.hasSignatureValue(initialSig)) {
+            _formValues[fieldKey] = initialSig;
+          } else {
+            final existingSig =
+                existingSignatures[fieldKey] ??
+                existingSignatures[field.id] ??
+                existingSignatures[field.signerRole.value];
+            if (SkinSyncSignatureCodec.hasSignatureValue(existingSig)) {
+              _formValues[fieldKey] = existingSig;
+            } else if (!isFieldLockedByPriorSigner &&
+                widget.audienceRole == FormAudienceRole.superAdmin &&
+                field.signerRole == FormSignerRole.skinsyncAdmin) {
+              _formValues[fieldKey] =
+                  SkinSyncSignatureCodec.defaultAdminSignatureName;
+            }
+          }
+        } else if (mergedInitial.containsKey(fieldKey)) {
           _formValues[fieldKey] = mergedInitial[fieldKey];
         } else if (mergedInitial.containsKey(field.id)) {
           _formValues[fieldKey] = mergedInitial[field.id];
-        } else if (field.type == FormDynamicFieldType.signature) {
-          final existingSig =
-              existingSignatures[fieldKey] ??
-              existingSignatures[field.id] ??
-              existingSignatures[field.signerRole.value];
-          if (SkinSyncSignatureCodec.hasSignatureValue(existingSig)) {
-            _formValues[fieldKey] = existingSig;
-          }
         } else {
           final resolved = FormsBindingResolver.resolveFieldValue(
             field.profileMapping ?? field.dataBinding?.entityKey,
@@ -298,12 +310,15 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
     };
 
     final submittedByName =
-        (widget.audienceRole == FormAudienceRole.provider
-                ? widget.formContext.resolveValue('provider.name')
-                : widget.audienceRole == FormAudienceRole.clinicStaff ||
-                        widget.audienceRole == FormAudienceRole.clinicAdmin
-                    ? widget.formContext.resolveValue('clinic.name')
-                    : widget.formContext.resolveValue('patient.full_name'))
+        (widget.audienceRole == FormAudienceRole.superAdmin
+                ? (widget.formContext.resolveValue('skinsync_signer_name') ??
+                      SkinSyncSignatureCodec.defaultAdminSignatureName)
+                : widget.audienceRole == FormAudienceRole.provider
+                    ? widget.formContext.resolveValue('provider.name')
+                    : widget.audienceRole == FormAudienceRole.clinicStaff ||
+                            widget.audienceRole == FormAudienceRole.clinicAdmin
+                        ? widget.formContext.resolveValue('clinic.name')
+                        : widget.formContext.resolveValue('patient.full_name'))
             ?.toString();
 
     for (final section in widget.formDefinition.sections) {

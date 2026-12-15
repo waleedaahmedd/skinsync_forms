@@ -21,6 +21,10 @@ class SkinSyncSignatureCodec {
 
   static const String pngDataUriPrefix = 'data:image/png;base64,';
 
+  /// Default SkinSync Super Admin authorized signatory name used to auto-fill
+  /// `FormSignerRole.skinsyncAdmin` signature fields during admin review.
+  static const String defaultAdminSignatureName = 'Yasser Almanaseer';
+
   /// Encodes raw PNG bytes into a JSON-safe data URI string.
   static String encodePngBytes(Uint8List bytes) {
     return '$pngDataUriPrefix${base64Encode(bytes)}';
@@ -659,7 +663,7 @@ class SkinSyncSignaturePadField extends StatelessWidget {
         else if (legacyStamp != null)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
               color: CustomColors.white,
               borderRadius: BorderRadius.circular(8),
@@ -667,14 +671,29 @@ class SkinSyncSignaturePadField extends StatelessWidget {
                 color: CustomColors.green.withValues(alpha: 0.25),
               ),
             ),
-            child: Text(
-              legacyStamp,
-              style: SkinSyncFormUi.textStyle(
-                size: 13,
-                weight: FontWeight.w600,
-                color: CustomColors.navy,
-              ),
-              textAlign: TextAlign.center,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  legacyStamp,
+                  style: const TextStyle(
+                    fontFamily: CustomFonts.instrumentSerifFontFamily,
+                    package: CustomFonts.packageName,
+                    fontSize: 28,
+                    fontStyle: FontStyle.italic,
+                    fontWeight: FontWeight.w400,
+                    color: CustomColors.navy,
+                    letterSpacing: 0.4,
+                    height: 1.15,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 6),
+                Divider(
+                  height: 1,
+                  color: CustomColors.divider.withValues(alpha: 0.8),
+                ),
+              ],
             ),
           ),
       ],

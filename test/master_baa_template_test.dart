@@ -57,7 +57,7 @@ void main() {
         );
         expect(
           ctx.resolveValue('form.skinsync_signer_name'),
-          'SkinSync Authorized Representative',
+          'Yasser Almanaseer',
         );
 
         // Verify legal_name alias falls back to clinic.name when omitted

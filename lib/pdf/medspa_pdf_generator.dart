@@ -911,11 +911,30 @@ class MedSpaPdfGenerator {
               ),
             ),
           ] else if (legacyStamp != null) ...[
-            pw.SizedBox(height: 10),
+            pw.Container(
+              height: 44,
+              width: double.infinity,
+              alignment: pw.Alignment.bottomLeft,
+              padding: const pw.EdgeInsets.only(bottom: 4),
+              decoration: const pw.BoxDecoration(
+                border: pw.Border(
+                  bottom: pw.BorderSide(color: PdfColors.grey300, width: 0.6),
+                ),
+              ),
+              child: pw.Text(
+                legacyStamp,
+                style: pw.TextStyle(
+                  font: pw.Font.timesItalic(),
+                  fontSize: 18,
+                  color: _brandNavy,
+                ),
+              ),
+            ),
+            pw.SizedBox(height: 4),
             pw.Text(
-              legacyStamp,
+              'Signed Electronically',
               style: pw.TextStyle(
-                fontSize: 9,
+                fontSize: 8.5,
                 fontWeight: pw.FontWeight.bold,
                 color: accentColor,
               ),

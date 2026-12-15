@@ -1021,8 +1021,8 @@ class FormWidgetLibraryCatalog {
         'document.signed_date': 'Nov 29, 2026 10:30 AM',
         'signed_package_version': 'Package v1.1',
         'document.signed_package_version': 'Package v1.1',
-        'skinsync_signer_name': 'SkinSync Authorized Representative',
-        'form.skinsync_signer_name': 'SkinSync Authorized Representative',
+        'skinsync_signer_name': 'Yasser Almanaseer',
+        'form.skinsync_signer_name': 'Yasser Almanaseer',
         'skinsync_signer_title': 'Authorized Representative, SkinSync AI, Inc.',
         'form.skinsync_signer_title':
             'Authorized Representative, SkinSync AI, Inc.',
