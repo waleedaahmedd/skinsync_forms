@@ -510,8 +510,9 @@ class FormTriggerDefinition {
     );
   }
 
-  /// Merges built-in triggers for [app] with any persisted [customTriggers]
-  /// targeting [app], deduplicated by `triggerKey`.
+  /// Filters backend-registered [customTriggers] for [app], deduplicated by
+  /// `triggerKey`. Frontend never injects hardcoded trigger points so the
+  /// backend `form_trigger_definitions` table remains the single source of truth.
   static List<FormTriggerDefinition> forApp(
     FormTargetApp app, {
     List<FormTriggerDefinition> customTriggers =
@@ -520,17 +521,14 @@ class FormTriggerDefinition {
   }) {
     final result = <FormTriggerDefinition>[];
     final seen = <String>{};
-    for (final builtIn in builtInForApp(
-      app,
-      allowPlatformTriggers: allowPlatformTriggers,
-    )) {
-      if (seen.add(builtIn.triggerKey)) {
-        result.add(builtIn);
+    for (final item in customTriggers) {
+      if (item.targetApp != app) continue;
+      if (item.triggerKey == FormTriggerPoint.manualOnly.value) continue;
+      if (!allowPlatformTriggers && item.targetApp == FormTargetApp.adminPortal) {
+        continue;
       }
-    }
-    for (final custom in customTriggers) {
-      if (custom.targetApp == app && seen.add(custom.triggerKey)) {
-        result.add(custom);
+      if (seen.add(item.triggerKey)) {
+        result.add(item);
       }
     }
     return result;
@@ -796,7 +794,7 @@ class FormDeliveryPolicy {
     final String triggerSentence;
     if (!isAutomaticTrigger) {
       triggerSentence =
-          'Opened in ${effectiveTargetApp.label} only when manually linked or assigned';
+          'Manual attachment only — opened when explicitly linked or assigned';
     } else {
       triggerSentence =
           'Opens automatically in ${effectiveTargetApp.label} at "${displayTriggerLabel(customTriggers)}" [${effectiveTriggerKey}] (${isBlocking ? 'blocks until signed' : 'optional / non-blocking'})';
@@ -890,6 +888,7 @@ class FormDeliveryPolicy {
     String? customTriggerKey,
     bool clearCustomTriggerKey = false,
     FormTargetApp? targetApp,
+    bool clearTargetApp = false,
     FormSigningScope? scope,
     FormSigningFrequency? frequency,
     int? validForDays,
@@ -904,7 +903,7 @@ class FormDeliveryPolicy {
     return FormDeliveryPolicy(
       triggerPoint: triggerPoint ?? this.triggerPoint,
       customTriggerKey: nextCustom,
-      targetApp: targetApp ?? this.targetApp,
+      targetApp: clearTargetApp ? null : (targetApp ?? this.targetApp),
       scope: scope ?? this.scope,
       frequency: nextFreq,
       validForDays: clearValidForDays

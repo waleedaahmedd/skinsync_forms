@@ -339,5 +339,130 @@ void main() {
         expect(restoredEntry?.versionNumber, 'v1.0');
       },
     );
+
+    testWidgets(
+      'SkinSyncFormDeliveryPolicyEditor shows no hardcoded triggers when backend list is empty',
+      (tester) async {
+        FormDeliveryPolicy current = const FormDeliveryPolicy();
+        bool createTapped = false;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: StatefulBuilder(
+                  builder: (context, setState) {
+                    return SkinSyncFormDeliveryPolicyEditor(
+                      policy: current,
+                      customTriggers: const <FormTriggerDefinition>[],
+                      onCreateCustomTrigger: (draft) async {
+                        createTapped = true;
+                        return draft;
+                      },
+                      onChanged: (next) => setState(() => current = next),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Starts OFF (Manual Only) with no trigger dropdown shown.
+        expect(
+          find.byKey(const ValueKey<String>('toggle_auto_runtime_trigger')),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Before AI Face Scan'), findsNothing);
+
+        // Toggle ON — still zero hardcoded triggers; empty state CTA shown.
+        await tester.tap(
+          find.byKey(const ValueKey<String>('toggle_auto_runtime_trigger')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.textContaining('No trigger points registered for'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Before AI Face Scan'), findsNothing);
+        expect(createTapped, isFalse);
+      },
+    );
+
+    testWidgets(
+      'SkinSyncFormBuilder renders Form Configuration button and hides listing details card when onOpenConfiguration is provided',
+      (tester) async {
+        tester.view.physicalSize = const Size(1680, 960);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        FormDefinitionModel? latestChanged;
+        bool configOpened = false;
+
+        const initial = FormDefinitionModel(
+          id: 99,
+          name: 'Original Form',
+          version: 'v1.0',
+          sections: <FormSectionModel>[
+            FormSectionModel(
+              id: 'sec_1',
+              title: 'Consent Section',
+              fields: <FormDynamicFieldModel>[
+                FormDynamicFieldModel(
+                  id: 'f1',
+                  fieldKey: 'agree_checkbox',
+                  type: FormDynamicFieldType.singleCheckbox,
+                  label: 'I agree',
+                ),
+              ],
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SkinSyncFormBuilder(
+              initialDefinition: initial,
+              config: FormBuilderConfig.admin(
+                onOpenConfiguration: (current) async {
+                  configOpened = true;
+                  return current.copyWith(
+                    name: 'Updated Form Name',
+                    version: 'v2.0',
+                  );
+                },
+              ),
+              onChanged: (updated) => latestChanged = updated,
+              onSaveDraft: (_) {},
+              onPublish: (_) {},
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        final configBtn = find.byKey(
+          const ValueKey<String>('builder_form_configuration_btn'),
+        );
+        expect(configBtn, findsOneWidget);
+        // Inline listing details card is hidden when external configuration dialog is enabled.
+        expect(find.text('Form Listing & Audit Details'), findsNothing);
+
+        await tester.ensureVisible(configBtn);
+        await tester.tap(configBtn);
+        await tester.pumpAndSettle();
+
+        expect(configOpened, isTrue);
+        expect(latestChanged?.name, 'Updated Form Name');
+        expect(latestChanged?.version, 'v2.0');
+        // Canvas sections must be preserved after updating configuration.
+        expect(latestChanged?.sections, hasLength(1));
+        expect(latestChanged?.sections.first.fields, hasLength(1));
+      },
+    );
   });
 }

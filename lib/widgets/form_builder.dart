@@ -35,6 +35,7 @@ class FormBuilderConfig {
     this.onBack,
     this.onPickJsonFile,
     this.onLoadVersionHistory,
+    this.onOpenConfiguration,
     this.customTriggers = const <FormTriggerDefinition>[],
     this.onCreateCustomTrigger,
     this.onDownloadPdf,
@@ -50,6 +51,8 @@ class FormBuilderConfig {
     VoidCallback? onBack,
     Future<String?> Function()? onPickJsonFile,
     Future<List<FormVersionHistoryEntry>> Function()? onLoadVersionHistory,
+    Future<FormDefinitionModel?> Function(FormDefinitionModel current)?
+        onOpenConfiguration,
     List<FormTriggerDefinition> customTriggers =
         const <FormTriggerDefinition>[],
     Future<FormTriggerDefinition?> Function(FormTriggerDefinition draft)?
@@ -68,6 +71,7 @@ class FormBuilderConfig {
       onBack: onBack,
       onPickJsonFile: onPickJsonFile,
       onLoadVersionHistory: onLoadVersionHistory,
+      onOpenConfiguration: onOpenConfiguration,
       customTriggers: customTriggers,
       onCreateCustomTrigger: onCreateCustomTrigger,
       onDownloadPdf: onDownloadPdf,
@@ -84,6 +88,8 @@ class FormBuilderConfig {
     VoidCallback? onBack,
     Future<String?> Function()? onPickJsonFile,
     Future<List<FormVersionHistoryEntry>> Function()? onLoadVersionHistory,
+    Future<FormDefinitionModel?> Function(FormDefinitionModel current)?
+        onOpenConfiguration,
     List<FormTriggerDefinition> customTriggers =
         const <FormTriggerDefinition>[],
     Future<FormTriggerDefinition?> Function(FormTriggerDefinition draft)?
@@ -104,6 +110,7 @@ class FormBuilderConfig {
       onBack: onBack,
       onPickJsonFile: onPickJsonFile,
       onLoadVersionHistory: onLoadVersionHistory,
+      onOpenConfiguration: onOpenConfiguration,
       customTriggers: customTriggers,
       onCreateCustomTrigger: onCreateCustomTrigger,
       onDownloadPdf: onDownloadPdf,
@@ -120,8 +127,7 @@ class FormBuilderConfig {
   final String saveDraftLabel;
   final String publishLabel;
 
-  /// Optional host widget injected into the top toolbar (e.g., Admin Portal's
-  /// Primary Category & Sub-Category dropdowns).
+  /// Optional host widget injected into the top toolbar.
   final Widget? headerMetadataSlot;
   final VoidCallback? onBack;
 
@@ -131,10 +137,17 @@ class FormBuilderConfig {
   /// Optional host callback loading persistent server version history snapshots.
   final Future<List<FormVersionHistoryEntry>> Function()? onLoadVersionHistory;
 
-  /// Persisted custom runtime trigger definitions loaded by the host portal.
+  /// Optional host callback opening the unified Form Configuration modal
+  /// (pre-filled with the current form definition). When provided, the builder
+  /// shows a clean "Form Configuration" button in the top bar and hides
+  /// duplicate metadata editors from the canvas and right inspector.
+  final Future<FormDefinitionModel?> Function(FormDefinitionModel current)?
+      onOpenConfiguration;
+
+  /// Persisted trigger definitions loaded by the host portal from backend.
   final List<FormTriggerDefinition> customTriggers;
 
-  /// Optional host callback creating & persisting a new custom runtime trigger.
+  /// Optional host callback creating & persisting a new runtime trigger.
   final Future<FormTriggerDefinition?> Function(FormTriggerDefinition draft)?
       onCreateCustomTrigger;
 
@@ -516,6 +529,16 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
     });
   }
 
+  Future<void> _handleOpenConfiguration() async {
+    final callback = widget.config.onOpenConfiguration;
+    if (callback == null) return;
+    final updated = await callback(_form);
+    if (updated == null || !mounted) return;
+    final merged = updated.copyWith(sections: _form.sections);
+    _syncMetadataControllers(merged);
+    _mutateForm(merged);
+  }
+
   void _handlePublishTap() {
     final issues = FormContractValidator.validate(_form);
     if (issues.isNotEmpty) {
@@ -603,84 +626,125 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
                           color: CustomColors.navy,
                         ),
                       ),
-                    SizedBox(
-                      width: isCompact ? 170 : 250,
-                      child: TextField(
-                        controller: _nameController,
-                        style: SkinSyncFormUi.textStyle(
-                          size: 15.5,
-                          weight: FontWeight.w600,
-                        ),
-                        decoration: const InputDecoration(
-                          border: InputBorder.none,
-                          hintText:
-                              'Form Name (e.g. Clinic Telemedicine Consent)',
-                          isDense: true,
-                        ),
-                        onChanged: (v) {
-                          _mutateForm(
-                            _form.copyWith(name: v),
-                            recordUndo: false,
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Tooltip(
-                      message: 'Form Version Number (e.g. v1.0, v2.0)',
-                      child: SizedBox(
-                        width: 78,
-                        height: 32,
-                        child: TextField(
-                          controller: _versionController,
-                          textAlign: TextAlign.center,
-                          style: SkinSyncFormUi.textStyle(
-                            size: 12,
-                            weight: FontWeight.w600,
-                            color: CustomColors.navy,
+                    if (cfg.onOpenConfiguration != null) ...<Widget>[
+                      InkWell(
+                        onTap: _handleOpenConfiguration,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
                           ),
-                          decoration: InputDecoration(
-                            hintText: 'v1.0',
-                            hintStyle: SkinSyncFormUi.textStyle(
-                              size: 11.5,
-                              color: CustomColors.grey,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: isCompact ? 150 : 250,
+                                ),
+                                child: Text(
+                                  _form.name.trim().isEmpty
+                                      ? 'Untitled Form'
+                                      : _form.name.trim(),
+                                  style: SkinSyncFormUi.textStyle(
+                                    size: 15.5,
+                                    weight: FontWeight.w600,
+                                    color: CustomColors.navy,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              SkinSyncFormUi.badge(
+                                label: _form.version,
+                                background: CustomColors.offWhite,
+                                foreground: CustomColors.navy,
+                                borderColor: CustomColors.divider,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ] else ...<Widget>[
+                      SizedBox(
+                        width: isCompact ? 170 : 250,
+                        child: TextField(
+                          controller: _nameController,
+                          style: SkinSyncFormUi.textStyle(
+                            size: 15.5,
+                            weight: FontWeight.w600,
+                          ),
+                          decoration: const InputDecoration(
+                            border: InputBorder.none,
+                            hintText:
+                                'Form Name (e.g. Clinic Telemedicine Consent)',
                             isDense: true,
-                            filled: true,
-                            fillColor: CustomColors.offWhite,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 7,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(20),
-                              borderSide: const BorderSide(
-                                color: CustomColors.divider,
-                              ),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(20),
-                              borderSide: const BorderSide(
-                                color: CustomColors.divider,
-                              ),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(20),
-                              borderSide: const BorderSide(
-                                color: CustomColors.purple,
-                                width: 1.4,
-                              ),
-                            ),
                           ),
                           onChanged: (v) {
                             _mutateForm(
-                              _form.copyWith(version: v),
+                              _form.copyWith(name: v),
                               recordUndo: false,
                             );
                           },
                         ),
                       ),
-                    ),
+                      const SizedBox(width: 6),
+                      Tooltip(
+                        message: 'Form Version Number (e.g. v1.0, v2.0)',
+                        child: SizedBox(
+                          width: 78,
+                          height: 32,
+                          child: TextField(
+                            controller: _versionController,
+                            textAlign: TextAlign.center,
+                            style: SkinSyncFormUi.textStyle(
+                              size: 12,
+                              weight: FontWeight.w600,
+                              color: CustomColors.navy,
+                            ),
+                            decoration: InputDecoration(
+                              hintText: 'v1.0',
+                              hintStyle: SkinSyncFormUi.textStyle(
+                                size: 11.5,
+                                color: CustomColors.grey,
+                              ),
+                              isDense: true,
+                              filled: true,
+                              fillColor: CustomColors.offWhite,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 7,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(20),
+                                borderSide: const BorderSide(
+                                  color: CustomColors.divider,
+                                ),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(20),
+                                borderSide: const BorderSide(
+                                  color: CustomColors.divider,
+                                ),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(20),
+                                borderSide: const BorderSide(
+                                  color: CustomColors.purple,
+                                  width: 1.4,
+                                ),
+                              ),
+                            ),
+                            onChanged: (v) {
+                              _mutateForm(
+                                _form.copyWith(version: v),
+                                recordUndo: false,
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
                     if (!isCompact) ...<Widget>[
                       const SizedBox(width: 6),
                       SkinSyncFormUi.badge(
@@ -806,6 +870,44 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
                               if (cfg.headerMetadataSlot != null) ...<Widget>[
                                 const SizedBox(width: 6),
                                 cfg.headerMetadataSlot!,
+                              ],
+                              if (cfg.onOpenConfiguration != null) ...<Widget>[
+                                const SizedBox(width: 8),
+                                OutlinedButton.icon(
+                                  key: const ValueKey<String>(
+                                    'builder_form_configuration_btn',
+                                  ),
+                                  onPressed: _handleOpenConfiguration,
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: CustomColors.purple,
+                                    backgroundColor: CustomColors.lightPurple
+                                        .withValues(alpha: 0.45),
+                                    side: BorderSide(
+                                      color: CustomColors.purple.withValues(
+                                        alpha: 0.45,
+                                      ),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 9,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.tune_rounded,
+                                    size: 16,
+                                  ),
+                                  label: Text(
+                                    'Form Configuration',
+                                    style: SkinSyncFormUi.textStyle(
+                                      size: 12,
+                                      weight: FontWeight.w600,
+                                      color: CustomColors.purple,
+                                    ),
+                                  ),
+                                ),
                               ],
                               const SizedBox(width: 8),
                               Container(
@@ -979,6 +1081,9 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
                 selectedField: _selectedField,
                 allFields: _allFields,
                 allowGlobalSku: widget.config.allowGlobalSku,
+                onOpenConfiguration: widget.config.onOpenConfiguration != null
+                    ? _handleOpenConfiguration
+                    : null,
                 customTriggers: widget.config.customTriggers,
                 onCreateCustomTrigger: widget.config.onCreateCustomTrigger,
                 onUpdateForm: (updated) {
@@ -1341,8 +1446,10 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: <Widget>[
-          _buildListingDetailsCard(),
-          const SizedBox(height: 16),
+          if (widget.config.onOpenConfiguration == null) ...<Widget>[
+            _buildListingDetailsCard(),
+            const SizedBox(height: 16),
+          ],
           SkinSyncFormDocumentHeader(
             formDefinition: _form,
             formContext: _previewClinicBranding

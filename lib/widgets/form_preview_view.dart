@@ -26,6 +26,7 @@ class SkinSyncFormPreview extends StatefulWidget {
     this.initialTabIndex = 0,
     this.showHeaderBar = true,
     this.showMobileFrame = true,
+    this.onViewConfiguration,
     this.onEditTap,
     this.onClose,
     this.onSubmissionResult,
@@ -44,6 +45,9 @@ class SkinSyncFormPreview extends StatefulWidget {
   final int initialTabIndex;
   final bool showHeaderBar;
   final bool showMobileFrame;
+
+  /// Optional callback opening the read-only Form Configuration summary dialog.
+  final VoidCallback? onViewConfiguration;
   final VoidCallback? onEditTap;
   final VoidCallback? onClose;
   final ValueChanged<FormSubmissionResult>? onSubmissionResult;
@@ -206,6 +210,38 @@ class _SkinSyncFormPreviewState extends State<SkinSyncFormPreview>
               ],
             ),
           ),
+          if (widget.onViewConfiguration != null) ...<Widget>[
+            const SizedBox(width: 12),
+            OutlinedButton.icon(
+              key: const ValueKey<String>('preview_form_configuration_btn'),
+              onPressed: widget.onViewConfiguration,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: CustomColors.navy,
+                backgroundColor: CustomColors.offWhite,
+                side: const BorderSide(color: CustomColors.divider),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              icon: const Icon(
+                Icons.tune_rounded,
+                size: 17,
+                color: CustomColors.purple,
+              ),
+              label: Text(
+                'Form Configuration',
+                style: SkinSyncFormUi.textStyle(
+                  size: 13,
+                  weight: FontWeight.w600,
+                  color: CustomColors.navy,
+                ),
+              ),
+            ),
+          ],
           if (widget.onEditTap != null) ...<Widget>[
             const SizedBox(width: 12),
             OutlinedButton.icon(

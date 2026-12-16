@@ -21,6 +21,7 @@ class SkinSyncFormInspector extends StatelessWidget {
     required this.onUpdateSection,
     required this.onUpdateField,
     this.onBackToFormSettings,
+    this.onOpenConfiguration,
     this.customTriggers = const <FormTriggerDefinition>[],
     this.onCreateCustomTrigger,
     super.key,
@@ -35,6 +36,11 @@ class SkinSyncFormInspector extends StatelessWidget {
   final ValueChanged<FormSectionModel> onUpdateSection;
   final ValueChanged<FormDynamicFieldModel> onUpdateField;
   final VoidCallback? onBackToFormSettings;
+
+  /// When provided, Form Configuration is managed via the host's unified
+  /// Form Configuration dialog so the right inspector stays clean and focused
+  /// on Section & Field properties.
+  final VoidCallback? onOpenConfiguration;
   final List<FormTriggerDefinition> customTriggers;
   final Future<FormTriggerDefinition?> Function(FormTriggerDefinition draft)?
       onCreateCustomTrigger;
@@ -88,7 +94,9 @@ class SkinSyncFormInspector extends StatelessWidget {
                   child: Text(
                     selectedField != null
                         ? 'Field Properties'
-                        : 'Form & Section Settings',
+                        : (onOpenConfiguration != null
+                              ? 'Section & Form Summary'
+                              : 'Form & Section Settings'),
                     style: SkinSyncFormUi.textStyle(
                       size: 15,
                       weight: FontWeight.w600,
@@ -122,6 +130,9 @@ class SkinSyncFormInspector extends StatelessWidget {
   // ===========================================================================
 
   List<Widget> _buildFormAndSectionInspector() {
+    if (onOpenConfiguration != null) {
+      return _buildCleanSummaryAndSectionInspector();
+    }
     return <Widget>[
       _sectionHeading('Form Listing Metadata', Icons.description_outlined),
       const SizedBox(height: 10),
@@ -217,35 +228,199 @@ class SkinSyncFormInspector extends StatelessWidget {
       _buildSigningWorkflowSection(),
       if (selectedSection != null) ...<Widget>[
         const Divider(height: 28, color: CustomColors.divider),
-        _sectionHeading('Active Section Settings', Icons.view_agenda_outlined),
-        const SizedBox(height: 10),
-        _labeledField(
-          label: 'Section Title',
-          child: TextFormField(
-            initialValue: selectedSection!.title,
-            style: SkinSyncFormUi.textStyle(size: 13),
-            decoration: SkinSyncFormUi.inputDecoration(
-              hintText: 'Section title...',
-            ),
-            onChanged: (v) =>
-                onUpdateSection(selectedSection!.copyWith(title: v)),
-          ),
-        ),
-        const SizedBox(height: 10),
-        _labeledField(
-          label: 'Section Subtitle / Instructions',
-          child: TextFormField(
-            initialValue: selectedSection!.description ?? '',
-            maxLines: 3,
-            style: SkinSyncFormUi.textStyle(size: 12.5),
-            decoration: SkinSyncFormUi.inputDecoration(
-              hintText: 'Optional instructions...',
-            ),
-            onChanged: (v) =>
-                onUpdateSection(selectedSection!.copyWith(description: v)),
-          ),
-        ),
+        ..._buildActiveSectionSettings(),
       ],
+    ];
+  }
+
+  List<Widget> _buildCleanSummaryAndSectionInspector() {
+    final policy = form.effectiveDeliveryPolicy;
+    final signing = form.effectiveSigningPolicy;
+    final detectedSigners = signing.requiredSigners;
+
+    return <Widget>[
+      if (selectedSection != null) ...<Widget>[
+        ..._buildActiveSectionSettings(),
+        const Divider(height: 28, color: CustomColors.divider),
+      ],
+      _sectionHeading('Form Configuration', Icons.tune_rounded),
+      const SizedBox(height: 10),
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: CustomColors.offWhite,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: CustomColors.divider),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              form.name.trim().isEmpty ? 'Untitled Form' : form.name.trim(),
+              style: SkinSyncFormUi.textStyle(
+                size: 13.5,
+                weight: FontWeight.w700,
+                color: CustomColors.navy,
+              ),
+            ),
+            if (form.description?.trim().isNotEmpty ?? false) ...<Widget>[
+              const SizedBox(height: 3),
+              Text(
+                form.description!.trim(),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: SkinSyncFormUi.textStyle(
+                  size: 11.5,
+                  color: CustomColors.grey,
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                SkinSyncFormUi.badge(
+                  label: form.version,
+                  background: CustomColors.white,
+                  foreground: CustomColors.navy,
+                  borderColor: CustomColors.divider,
+                ),
+                if (allowGlobalSku &&
+                    (form.globalSku?.trim().isNotEmpty ?? false))
+                  SkinSyncFormUi.badge(
+                    label: form.globalSku!.trim(),
+                    background: CustomColors.lightPurple,
+                    foreground: CustomColors.purple,
+                  ),
+                if (form.customCategory?.trim().isNotEmpty ?? false)
+                  SkinSyncFormUi.badge(
+                    label: form.customCategory!.trim(),
+                    background: CustomColors.white,
+                    foreground: CustomColors.darkGrey,
+                    borderColor: CustomColors.divider,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Runtime Trigger & Policy',
+              style: SkinSyncFormUi.textStyle(
+                size: 11,
+                weight: FontWeight.w600,
+                color: CustomColors.grey,
+              ),
+            ),
+            const SizedBox(height: 5),
+            SkinSyncFormDeliveryBadges(
+              policy: policy,
+              customTriggers: customTriggers,
+              showTargetApp: true,
+              showTriggerKey: true,
+              showFrequency: true,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Signing Rules',
+              style: SkinSyncFormUi.textStyle(
+                size: 11,
+                weight: FontWeight.w600,
+                color: CustomColors.grey,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${signing.signingOrder.label} • ${detectedSigners.isEmpty ? 'No signature widgets yet' : detectedSigners.map((r) => r.label).join(', ')}',
+              style: SkinSyncFormUi.textStyle(
+                size: 11.5,
+                color: CustomColors.navy,
+              ),
+            ),
+            if (form.tags.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 5,
+                runSpacing: 4,
+                children: form.tags
+                    .map(
+                      (tag) => SkinSyncFormUi.badge(
+                        label: '#$tag',
+                        background: CustomColors.white,
+                        foreground: CustomColors.grey,
+                        borderColor: CustomColors.divider,
+                      ),
+                    )
+                    .toList(growable: false),
+              ),
+            ],
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: onOpenConfiguration,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: CustomColors.purple,
+                  backgroundColor: CustomColors.white,
+                  side: const BorderSide(color: CustomColors.purple),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                icon: const Icon(Icons.tune_rounded, size: 15),
+                label: Text(
+                  'Edit Form Configuration',
+                  style: SkinSyncFormUi.textStyle(
+                    size: 12,
+                    weight: FontWeight.w600,
+                    color: CustomColors.purple,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildActiveSectionSettings() {
+    if (selectedSection == null) return const <Widget>[];
+    return <Widget>[
+      _sectionHeading('Active Section Settings', Icons.view_agenda_outlined),
+      const SizedBox(height: 10),
+      _labeledField(
+        label: 'Section Title',
+        child: TextFormField(
+          key: ValueKey<String>('sec_title_${selectedSection!.id}'),
+          initialValue: selectedSection!.title,
+          style: SkinSyncFormUi.textStyle(size: 13),
+          decoration: SkinSyncFormUi.inputDecoration(
+            hintText: 'Section title...',
+          ),
+          onChanged: (v) =>
+              onUpdateSection(selectedSection!.copyWith(title: v)),
+        ),
+      ),
+      const SizedBox(height: 10),
+      _labeledField(
+        label: 'Section Subtitle / Instructions',
+        child: TextFormField(
+          key: ValueKey<String>('sec_desc_${selectedSection!.id}'),
+          initialValue: selectedSection!.description ?? '',
+          maxLines: 3,
+          style: SkinSyncFormUi.textStyle(size: 12.5),
+          decoration: SkinSyncFormUi.inputDecoration(
+            hintText: 'Optional instructions...',
+          ),
+          onChanged: (v) =>
+              onUpdateSection(selectedSection!.copyWith(description: v)),
+        ),
+      ),
     ];
   }
 
