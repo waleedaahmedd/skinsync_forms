@@ -5,6 +5,7 @@ library skinsync_forms;
 export 'utils/enums.dart';
 
 // Models & Schema
+export 'models/form_delivery_policy.dart';
 export 'models/form_schema.dart';
 export 'models/form_context.dart';
 export 'models/form_submission.dart';
@@ -26,6 +27,7 @@ export 'widgets/form_document_header.dart';
 export 'widgets/form_renderer.dart';
 export 'widgets/form_builder.dart';
 export 'widgets/form_builder_inspector.dart';
+export 'widgets/form_delivery_policy_widgets.dart';
 export 'widgets/form_placement_widgets.dart';
 export 'widgets/form_preview_view.dart';
 export 'widgets/signed_pdf_viewer.dart';

@@ -367,45 +367,123 @@ class _SkinSyncFormContractDialogState
   }
 }
 
-/// Shared Version History Snapshot Dialog for Admin Portal and Clinic Portal.
-class SkinSyncFormVersionHistoryDialog extends StatelessWidget {
+/// Shared Version History & Snapshot Diff Dialog for Admin Portal and Clinic Portal.
+class SkinSyncFormVersionHistoryDialog extends StatefulWidget {
   const SkinSyncFormVersionHistoryDialog({
     required this.form,
     this.onRestoreVersion,
+    this.onLoadVersions,
     super.key,
   });
 
   final FormDefinitionModel form;
   final ValueChanged<FormVersionHistoryEntry>? onRestoreVersion;
 
-  List<FormVersionHistoryEntry> _entries() {
-    if (form.versionHistory.isNotEmpty) {
-      return form.versionHistory;
+  /// Optional async loader fetching persistent server snapshots from
+  /// `GET /api/{admin|clinic}/forms/:id/versions`.
+  final Future<List<FormVersionHistoryEntry>> Function()? onLoadVersions;
+
+  @override
+  State<SkinSyncFormVersionHistoryDialog> createState() =>
+      _SkinSyncFormVersionHistoryDialogState();
+}
+
+class _SkinSyncFormVersionHistoryDialogState
+    extends State<SkinSyncFormVersionHistoryDialog> {
+  List<FormVersionHistoryEntry> _entries = const <FormVersionHistoryEntry>[];
+  bool _loading = false;
+  String? _loadError;
+  final Set<String> _expandedDiffIds = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _entries = _fallbackEntries();
+    if (widget.onLoadVersions != null) {
+      _fetchServerVersions();
+    }
+  }
+
+  List<FormVersionHistoryEntry> _fallbackEntries() {
+    if (widget.form.versionHistory.isNotEmpty) {
+      return widget.form.versionHistory;
     }
     return <FormVersionHistoryEntry>[
       FormVersionHistoryEntry(
-        versionId: form.versionId ?? 'ver_current',
-        versionNumber: form.version,
-        status: form.status,
-        updatedAt: form.updatedAt ?? form.createdAt ?? DateTime.now(),
-        updatedBy: form.updatedBy ?? form.createdBy ?? 'Author',
-        notes: form.status == FormStatus.published
-            ? 'Active published template locked for signed submissions.'
-            : 'Current working draft template.',
-        fieldCount: form.fieldCount,
-        sectionsSnapshot: form.sections,
+        versionId: widget.form.versionId ?? 'ver_current',
+        versionNumber: widget.form.version,
+        status: widget.form.status,
+        updatedAt:
+            widget.form.updatedAt ?? widget.form.createdAt ?? DateTime.now(),
+        updatedBy: widget.form.updatedBy ?? widget.form.createdBy ?? 'Author',
+        notes:
+            widget.form.changeNotes?.trim().isNotEmpty == true
+                ? widget.form.changeNotes!.trim()
+                : (widget.form.status == FormStatus.published
+                      ? 'Active published template locked for signed submissions.'
+                      : 'Current working draft template.'),
+        fieldCount: widget.form.fieldCount,
+        sectionCount: widget.form.sections.length,
+        deliveryPolicySnapshot: widget.form.deliveryPolicy,
+        signingPolicySnapshot: widget.form.signingPolicy,
+        sectionsSnapshot: widget.form.sections,
       ),
     ];
   }
 
+  Future<void> _fetchServerVersions() async {
+    final loader = widget.onLoadVersions;
+    if (loader == null) return;
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    try {
+      final fetched = await loader();
+      if (!mounted) return;
+      setState(() {
+        _entries = fetched.isNotEmpty ? fetched : _fallbackEntries();
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = e.toString().replaceFirst('Exception: ', '');
+        _loading = false;
+      });
+    }
+  }
+
+  String _formatDateTime(DateTime dt) {
+    final local = dt.toLocal();
+    const months = <String>[
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final m = months[(local.month - 1).clamp(0, 11)];
+    final day = local.day.toString().padLeft(2, '0');
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return '$m $day, ${local.year} • $hh:$mm';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final entries = _entries();
     return Dialog(
       backgroundColor: CustomColors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 620, maxHeight: 520),
+        constraints: const BoxConstraints(maxWidth: 700, maxHeight: 580),
         child: Column(
           children: <Widget>[
             Container(
@@ -422,14 +500,33 @@ class SkinSyncFormVersionHistoryDialog extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      'Version History & Snapshots',
-                      style: SkinSyncFormUi.textStyle(
-                        size: 16,
-                        weight: FontWeight.w600,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'Version History & Snapshots',
+                          style: SkinSyncFormUi.textStyle(
+                            size: 16,
+                            weight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          '${widget.form.name} • ${_entries.length} snapshot(s)',
+                          style: SkinSyncFormUi.textStyle(
+                            size: 11.5,
+                            color: CustomColors.grey,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
                   ),
+                  if (widget.onLoadVersions != null)
+                    IconButton(
+                      tooltip: 'Refresh version history',
+                      onPressed: _loading ? null : _fetchServerVersions,
+                      icon: const Icon(Icons.refresh_rounded, size: 19),
+                    ),
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close_rounded, size: 20),
@@ -437,77 +534,231 @@ class SkinSyncFormVersionHistoryDialog extends StatelessWidget {
                 ],
               ),
             ),
+            if (_loading)
+              const LinearProgressIndicator(
+                minHeight: 2,
+                color: CustomColors.purple,
+              ),
+            if (_loadError != null)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                color: CustomColors.lightYellow,
+                child: Text(
+                  'Showing local snapshot (could not load server history: $_loadError)',
+                  style: SkinSyncFormUi.textStyle(
+                    size: 11.5,
+                    color: CustomColors.navy,
+                  ),
+                ),
+              ),
             Expanded(
               child: ListView.separated(
                 padding: const EdgeInsets.all(16),
-                itemCount: entries.length,
+                itemCount: _entries.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
                 itemBuilder: (context, index) {
-                  final entry = entries[index];
+                  final entry = _entries[index];
+                  final older = index + 1 < _entries.length
+                      ? _entries[index + 1]
+                      : null;
+                  final diff = older != null
+                      ? FormVersionDiffSummary.compare(
+                          older: older,
+                          newer: entry,
+                        )
+                      : null;
+                  final diffKey = '${entry.versionId}_$index';
+                  final isExpanded = _expandedDiffIds.contains(diffKey);
+
                   return Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: CustomColors.offWhite,
+                      color: index == 0
+                          ? CustomColors.lightPurple.withValues(alpha: 0.25)
+                          : CustomColors.offWhite,
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: CustomColors.divider),
+                      border: Border.all(
+                        color: index == 0
+                            ? CustomColors.purple.withValues(alpha: 0.35)
+                            : CustomColors.divider,
+                      ),
                     ),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Wrap(
-                                spacing: 8,
-                                crossAxisAlignment: WrapCrossAlignment.center,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: <Widget>[
-                                  Text(
-                                    entry.versionNumber,
-                                    style: SkinSyncFormUi.textStyle(
-                                      size: 14,
-                                      weight: FontWeight.w700,
-                                    ),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: <Widget>[
+                                      Text(
+                                        entry.versionNumber,
+                                        style: SkinSyncFormUi.textStyle(
+                                          size: 14,
+                                          weight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      if (index == 0)
+                                        SkinSyncFormUi.badge(
+                                          label: 'LATEST',
+                                          background: CustomColors.purple,
+                                          foreground: CustomColors.white,
+                                        ),
+                                      SkinSyncFormUi.badge(
+                                        label: entry.status.label.toUpperCase(),
+                                        background:
+                                            entry.status == FormStatus.published
+                                            ? CustomColors.lightGreen
+                                            : CustomColors.lightPurple,
+                                        foreground:
+                                            entry.status == FormStatus.published
+                                            ? CustomColors.green
+                                            : CustomColors.purple,
+                                      ),
+                                      if (entry.deliveryPolicySnapshot != null)
+                                        SkinSyncFormUi.badge(
+                                          label: entry
+                                              .deliveryPolicySnapshot!
+                                              .shortBadgeLabel,
+                                          background: CustomColors.white,
+                                          foreground: CustomColors.navy,
+                                          borderColor: CustomColors.divider,
+                                        ),
+                                      Text(
+                                        '${entry.sectionCount > 0 ? entry.sectionCount : entry.sectionsSnapshot.length} sections • ${entry.fieldCount} fields',
+                                        style: SkinSyncFormUi.textStyle(
+                                          size: 11.5,
+                                          color: CustomColors.grey,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  SkinSyncFormUi.badge(
-                                    label: entry.status.label.toUpperCase(),
-                                    background:
-                                        entry.status == FormStatus.published
-                                        ? CustomColors.lightGreen
-                                        : CustomColors.lightPurple,
-                                    foreground:
-                                        entry.status == FormStatus.published
-                                        ? CustomColors.green
-                                        : CustomColors.purple,
-                                  ),
+                                  const SizedBox(height: 5),
                                   Text(
-                                    '${entry.fieldCount} fields',
+                                    'Updated by ${entry.updatedBy} • ${_formatDateTime(entry.updatedAt)}',
                                     style: SkinSyncFormUi.textStyle(
                                       size: 11.5,
-                                      color: CustomColors.grey,
+                                      weight: FontWeight.w500,
+                                      color: CustomColors.darkGrey,
                                     ),
                                   ),
+                                  if (entry.notes != null &&
+                                      entry.notes!.trim().isNotEmpty) ...<Widget>[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      entry.notes!.trim(),
+                                      style: SkinSyncFormUi.textStyle(
+                                        size: 12,
+                                        color: CustomColors.grey,
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                entry.notes ?? '',
-                                style: SkinSyncFormUi.textStyle(
-                                  size: 12,
-                                  color: CustomColors.grey,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(width: 8),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: <Widget>[
+                                if (widget.onRestoreVersion != null &&
+                                    entry.sectionsSnapshot.isNotEmpty &&
+                                    index > 0)
+                                  OutlinedButton.icon(
+                                    onPressed: () {
+                                      widget.onRestoreVersion!(entry);
+                                      Navigator.of(context).pop();
+                                    },
+                                    icon: const Icon(
+                                      Icons.restore_rounded,
+                                      size: 15,
+                                    ),
+                                    label: const Text('Restore'),
+                                  ),
+                                if (diff != null && diff.hasChanges)
+                                  TextButton.icon(
+                                    onPressed: () {
+                                      setState(() {
+                                        if (isExpanded) {
+                                          _expandedDiffIds.remove(diffKey);
+                                        } else {
+                                          _expandedDiffIds.add(diffKey);
+                                        }
+                                      });
+                                    },
+                                    icon: Icon(
+                                      isExpanded
+                                          ? Icons.expand_less_rounded
+                                          : Icons.compare_arrows_rounded,
+                                      size: 15,
+                                    ),
+                                    label: Text(
+                                      isExpanded
+                                          ? 'Hide Changes'
+                                          : 'Changes vs ${older!.versionNumber}',
+                                      style: SkinSyncFormUi.textStyle(
+                                        size: 11.5,
+                                        weight: FontWeight.w600,
+                                        color: CustomColors.purple,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
                         ),
-                        if (onRestoreVersion != null &&
-                            entry.sectionsSnapshot.isNotEmpty)
-                          OutlinedButton(
-                            onPressed: () {
-                              onRestoreVersion!(entry);
-                              Navigator.of(context).pop();
-                            },
-                            child: const Text('Restore'),
+                        if (isExpanded && diff != null) ...<Widget>[
+                          const SizedBox(height: 10),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: CustomColors.white,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: CustomColors.divider),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                for (final p in diff.policyChanges)
+                                  _diffRow(
+                                    prefix: '•',
+                                    color: CustomColors.purple,
+                                    text: p,
+                                  ),
+                                for (final a in diff.addedFields)
+                                  _diffRow(
+                                    prefix: '+',
+                                    color: CustomColors.green,
+                                    text: 'Added field: $a',
+                                  ),
+                                for (final m in diff.modifiedFields)
+                                  _diffRow(
+                                    prefix: '~',
+                                    color: CustomColors.navy,
+                                    text: 'Updated field: $m',
+                                  ),
+                                for (final r in diff.removedFields)
+                                  _diffRow(
+                                    prefix: '-',
+                                    color: CustomColors.red,
+                                    text: 'Removed field: $r',
+                                  ),
+                              ],
+                            ),
                           ),
+                        ],
                       ],
                     ),
                   );
@@ -516,6 +767,41 @@ class SkinSyncFormVersionHistoryDialog extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _diffRow({
+    required String prefix,
+    required Color color,
+    required String text,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          SizedBox(
+            width: 14,
+            child: Text(
+              prefix,
+              style: SkinSyncFormUi.textStyle(
+                size: 12,
+                weight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              text,
+              style: SkinSyncFormUi.textStyle(
+                size: 11.5,
+                color: CustomColors.navy,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -33,6 +33,7 @@ class FormBuilderConfig {
     this.headerMetadataSlot,
     this.onBack,
     this.onPickJsonFile,
+    this.onLoadVersionHistory,
     this.onDownloadPdf,
     this.onSharePdf,
     this.previewContext,
@@ -45,6 +46,7 @@ class FormBuilderConfig {
     Widget? headerMetadataSlot,
     VoidCallback? onBack,
     Future<String?> Function()? onPickJsonFile,
+    Future<List<FormVersionHistoryEntry>> Function()? onLoadVersionHistory,
     ValueChanged<Uint8List>? onDownloadPdf,
     ValueChanged<Uint8List>? onSharePdf,
     FormContextHolder? previewContext,
@@ -58,6 +60,7 @@ class FormBuilderConfig {
       headerMetadataSlot: headerMetadataSlot,
       onBack: onBack,
       onPickJsonFile: onPickJsonFile,
+      onLoadVersionHistory: onLoadVersionHistory,
       onDownloadPdf: onDownloadPdf,
       onSharePdf: onSharePdf,
       previewContext: previewContext,
@@ -71,6 +74,7 @@ class FormBuilderConfig {
     Widget? headerMetadataSlot,
     VoidCallback? onBack,
     Future<String?> Function()? onPickJsonFile,
+    Future<List<FormVersionHistoryEntry>> Function()? onLoadVersionHistory,
     ValueChanged<Uint8List>? onDownloadPdf,
     ValueChanged<Uint8List>? onSharePdf,
     FormContextHolder? previewContext,
@@ -86,6 +90,7 @@ class FormBuilderConfig {
       headerMetadataSlot: headerMetadataSlot,
       onBack: onBack,
       onPickJsonFile: onPickJsonFile,
+      onLoadVersionHistory: onLoadVersionHistory,
       onDownloadPdf: onDownloadPdf,
       onSharePdf: onSharePdf,
       previewContext: previewContext,
@@ -107,6 +112,9 @@ class FormBuilderConfig {
 
   /// Optional host file picker hook returning raw `.json` / `.md` file contents.
   final Future<String?> Function()? onPickJsonFile;
+
+  /// Optional host callback loading persistent server version history snapshots.
+  final Future<List<FormVersionHistoryEntry>> Function()? onLoadVersionHistory;
   final ValueChanged<Uint8List>? onDownloadPdf;
   final ValueChanged<Uint8List>? onSharePdf;
   final FormContextHolder? previewContext;
@@ -703,11 +711,19 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
                                       builder: (_) =>
                                           SkinSyncFormVersionHistoryDialog(
                                             form: _form,
+                                            onLoadVersions:
+                                                cfg.onLoadVersionHistory,
                                             onRestoreVersion: (entry) {
                                               final restored = _form.copyWith(
                                                 sections:
                                                     entry.sectionsSnapshot,
                                                 version: entry.versionNumber,
+                                                deliveryPolicy:
+                                                    entry.deliveryPolicySnapshot ??
+                                                    _form.deliveryPolicy,
+                                                signingPolicy:
+                                                    entry.signingPolicySnapshot ??
+                                                    _form.signingPolicy,
                                               );
                                               _syncMetadataControllers(
                                                 restored,

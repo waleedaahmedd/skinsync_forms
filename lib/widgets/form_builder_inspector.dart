@@ -1,6 +1,7 @@
 import 'package:skinsync_ui_kit/skinsync_ui_kit.dart';
 import '../catalog/form_widget_catalog.dart';
 import '../models/form_schema.dart';
+import 'form_delivery_policy_widgets.dart';
 import 'form_placement_widgets.dart';
 import 'form_ui_tokens.dart';
 
@@ -191,6 +192,22 @@ class SkinSyncFormInspector extends StatelessWidget {
           onChanged: (v) => onUpdateForm(form.copyWith(submitLabel: v)),
         ),
       ),
+      const SizedBox(height: 10),
+      _labeledField(
+        label: 'Version Change Notes (Audit Log)',
+        child: TextFormField(
+          key: ValueKey<String>('form_change_notes_${form.id}_${form.version}'),
+          initialValue: form.changeNotes ?? '',
+          maxLines: 2,
+          style: SkinSyncFormUi.textStyle(size: 12.5),
+          decoration: SkinSyncFormUi.inputDecoration(
+            hintText: 'e.g. Updated BIPA retention clause for v2.0 (optional)',
+          ),
+          onChanged: (v) => onUpdateForm(form.copyWith(changeNotes: v)),
+        ),
+      ),
+      const Divider(height: 28, color: CustomColors.divider),
+      _buildDeliveryPolicySection(),
       const Divider(height: 28, color: CustomColors.divider),
       _buildWorkflowPlacementSection(),
       const Divider(height: 28, color: CustomColors.divider),
@@ -1071,6 +1088,34 @@ class SkinSyncFormInspector extends StatelessWidget {
             ),
           ],
         ],
+      ],
+    );
+  }
+
+  Widget _buildDeliveryPolicySection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _sectionHeading(
+          'Trigger & Re-Sign Policy',
+          Icons.bolt_rounded,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Control which app workflow triggers this form and when users must re-sign.',
+          style: SkinSyncFormUi.textStyle(
+            size: 11.5,
+            weight: FontWeight.w500,
+            color: CustomColors.grey,
+          ),
+        ),
+        const SizedBox(height: 10),
+        SkinSyncFormDeliveryPolicyEditor(
+          policy: form.effectiveDeliveryPolicy,
+          allowPlatformTriggers: allowGlobalSku,
+          onChanged: (next) =>
+              onUpdateForm(form.copyWith(deliveryPolicy: next)),
+        ),
       ],
     );
   }

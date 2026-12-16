@@ -1,3 +1,5 @@
+import 'form_delivery_policy.dart';
+
 /// Legacy fallback form categories
 enum FormCategory {
   treatmentConsent('treatment_consent', 'Treatment Consent'),
@@ -3877,6 +3879,89 @@ class FormSectionModel {
   }
 }
 
+/// Structured diff between two [FormVersionHistoryEntry] snapshots.
+class FormVersionDiffSummary {
+  const FormVersionDiffSummary({
+    this.addedFields = const <String>[],
+    this.removedFields = const <String>[],
+    this.modifiedFields = const <String>[],
+    this.policyChanges = const <String>[],
+  });
+
+  final List<String> addedFields;
+  final List<String> removedFields;
+  final List<String> modifiedFields;
+  final List<String> policyChanges;
+
+  bool get hasChanges =>
+      addedFields.isNotEmpty ||
+      removedFields.isNotEmpty ||
+      modifiedFields.isNotEmpty ||
+      policyChanges.isNotEmpty;
+
+  static FormVersionDiffSummary compare({
+    required FormVersionHistoryEntry older,
+    required FormVersionHistoryEntry newer,
+  }) {
+    final olderFields = <String, FormDynamicFieldModel>{};
+    for (final s in older.sectionsSnapshot) {
+      for (final f in s.fields) {
+        olderFields[f.effectiveFieldKey] = f;
+      }
+    }
+    final newerFields = <String, FormDynamicFieldModel>{};
+    for (final s in newer.sectionsSnapshot) {
+      for (final f in s.fields) {
+        newerFields[f.effectiveFieldKey] = f;
+      }
+    }
+
+    final added = <String>[];
+    final removed = <String>[];
+    final modified = <String>[];
+
+    for (final entry in newerFields.entries) {
+      final prev = olderFields[entry.key];
+      if (prev == null) {
+        added.add('${entry.value.label} (${entry.key})');
+      } else if (prev.label != entry.value.label ||
+          prev.isRequired != entry.value.isRequired ||
+          prev.type != entry.value.type) {
+        modified.add('${entry.value.label} (${entry.key})');
+      }
+    }
+    for (final entry in olderFields.entries) {
+      if (!newerFields.containsKey(entry.key)) {
+        removed.add('${entry.value.label} (${entry.key})');
+      }
+    }
+
+    final policyChanges = <String>[];
+    if (older.deliveryPolicySnapshot != newer.deliveryPolicySnapshot) {
+      final oldDesc =
+          older.deliveryPolicySnapshot?.shortBadgeLabel ?? 'Default';
+      final newDesc =
+          newer.deliveryPolicySnapshot?.shortBadgeLabel ?? 'Default';
+      if (oldDesc != newDesc) {
+        policyChanges.add('Delivery rule: $oldDesc → $newDesc');
+      } else {
+        policyChanges.add('Delivery / re-sign policy updated');
+      }
+    }
+    if (older.signingPolicySnapshot?.signingOrder !=
+        newer.signingPolicySnapshot?.signingOrder) {
+      policyChanges.add('Signing order updated');
+    }
+
+    return FormVersionDiffSummary(
+      addedFields: added,
+      removedFields: removed,
+      modifiedFields: modified,
+      policyChanges: policyChanges,
+    );
+  }
+}
+
 /// Immutable Version History Snapshot for a Form Template
 class FormVersionHistoryEntry {
   const FormVersionHistoryEntry({
@@ -3887,10 +3972,30 @@ class FormVersionHistoryEntry {
     this.updatedBy = 'Super Admin',
     this.notes,
     this.fieldCount = 0,
+    this.sectionCount = 0,
+    this.deliveryPolicySnapshot,
+    this.signingPolicySnapshot,
     this.sectionsSnapshot = const <FormSectionModel>[],
   });
 
   factory FormVersionHistoryEntry.fromJson(Map<String, dynamic> json) {
+    final rawSections =
+        json['sections'] as List<dynamic>? ??
+        json['sections_snapshot'] as List<dynamic>?;
+    final sections =
+        rawSections
+            ?.whereType<Map>()
+            .map(
+              (s) => FormSectionModel.fromJson(Map<String, dynamic>.from(s)),
+            )
+            .toList() ??
+        const <FormSectionModel>[];
+
+    final rawDelivery =
+        json['delivery_policy'] ?? json['deliveryPolicy'];
+    final rawSigning =
+        json['signing_policy'] ?? json['signingPolicy'];
+
     return FormVersionHistoryEntry(
       versionId:
           json['version_id'] as String? ??
@@ -3902,16 +4007,27 @@ class FormVersionHistoryEntry {
           'v1.0',
       status: FormStatus.fromString(json['status'] as String?),
       updatedAt:
-          DateTime.tryParse(json['updated_at']?.toString() ?? '') ??
+          DateTime.tryParse(
+            (json['updated_at'] ?? json['created_at'])?.toString() ?? '',
+          ) ??
           DateTime.now(),
-      updatedBy: json['updated_by'] as String? ?? 'Super Admin',
-      notes: json['notes'] as String?,
-      fieldCount: (json['field_count'] as num?)?.toInt() ?? 0,
-      sectionsSnapshot:
-          (json['sections'] as List<dynamic>?)
-              ?.map((s) => FormSectionModel.fromJson(s as Map<String, dynamic>))
-              .toList() ??
-          const <FormSectionModel>[],
+      updatedBy:
+          json['updated_by'] as String? ??
+          json['created_by'] as String? ??
+          'Super Admin',
+      notes: json['change_notes'] as String? ?? json['notes'] as String?,
+      fieldCount:
+          (json['field_count'] as num?)?.toInt() ??
+          sections.fold<int>(0, (sum, s) => sum + s.fields.length),
+      sectionCount:
+          (json['section_count'] as num?)?.toInt() ?? sections.length,
+      deliveryPolicySnapshot: rawDelivery is Map
+          ? FormDeliveryPolicy.fromJson(Map<String, dynamic>.from(rawDelivery))
+          : null,
+      signingPolicySnapshot: rawSigning is Map
+          ? FormSigningPolicy.fromJson(Map<String, dynamic>.from(rawSigning))
+          : null,
+      sectionsSnapshot: sections,
     );
   }
 
@@ -3922,6 +4038,9 @@ class FormVersionHistoryEntry {
   final String updatedBy;
   final String? notes;
   final int fieldCount;
+  final int sectionCount;
+  final FormDeliveryPolicy? deliveryPolicySnapshot;
+  final FormSigningPolicy? signingPolicySnapshot;
   final List<FormSectionModel> sectionsSnapshot;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -3930,8 +4049,14 @@ class FormVersionHistoryEntry {
     'status': status.value,
     'updated_at': updatedAt.toIso8601String(),
     'updated_by': updatedBy,
-    if (notes != null) 'notes': notes,
+    if (notes != null && notes!.isNotEmpty) 'change_notes': notes,
+    if (notes != null && notes!.isNotEmpty) 'notes': notes,
     'field_count': fieldCount,
+    'section_count': sectionCount > 0 ? sectionCount : sectionsSnapshot.length,
+    if (deliveryPolicySnapshot != null)
+      'delivery_policy': deliveryPolicySnapshot!.toJson(),
+    if (signingPolicySnapshot != null)
+      'signing_policy': signingPolicySnapshot!.toJson(),
     'sections': sectionsSnapshot.map((s) => s.toJson()).toList(),
   };
 }
@@ -3952,6 +4077,7 @@ class FormDefinitionModel {
     this.version = 'v1.0',
     this.versionId,
     this.submitLabel,
+    this.changeNotes,
     this.createdAt,
     this.updatedAt,
     this.createdBy,
@@ -3964,6 +4090,7 @@ class FormDefinitionModel {
     this.tags = const <String>[],
     this.versionHistory = const <FormVersionHistoryEntry>[],
     this.signingPolicy,
+    this.deliveryPolicy,
     this.sections = const <FormSectionModel>[],
   }) : name = name ?? title ?? 'Untitled Form';
 
@@ -4000,6 +4127,14 @@ class FormDefinitionModel {
       parsedPolicy = FormSigningPolicy.fromJson(json);
     }
 
+    final rawDeliveryPolicy =
+        json['delivery_policy'] ?? json['deliveryPolicy'];
+    final FormDeliveryPolicy? parsedDeliveryPolicy = rawDeliveryPolicy is Map
+        ? FormDeliveryPolicy.fromJson(
+            Map<String, dynamic>.from(rawDeliveryPolicy),
+          )
+        : null;
+
     return FormDefinitionModel(
       id: parsedId,
       name:
@@ -4024,6 +4159,8 @@ class FormDefinitionModel {
       versionId: json['version_id'] as String? ?? json['versionId'] as String?,
       submitLabel:
           json['submit_label'] as String? ?? json['submitLabel'] as String?,
+      changeNotes:
+          json['change_notes'] as String? ?? json['changeNotes'] as String?,
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'].toString())
           : null,
@@ -4046,6 +4183,7 @@ class FormDefinitionModel {
               .toList() ??
           const <FormVersionHistoryEntry>[],
       signingPolicy: parsedPolicy,
+      deliveryPolicy: parsedDeliveryPolicy,
       sections:
           (json['sections'] as List<dynamic>?)
               ?.map(
@@ -4125,6 +4263,7 @@ class FormDefinitionModel {
   final String version;
   final String? versionId;
   final String? submitLabel;
+  final String? changeNotes;
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final String? createdBy;
@@ -4135,6 +4274,7 @@ class FormDefinitionModel {
   final List<String> tags;
   final List<FormVersionHistoryEntry> versionHistory;
   final FormSigningPolicy? signingPolicy;
+  final FormDeliveryPolicy? deliveryPolicy;
   final List<FormSectionModel> sections;
 
   // Compatibility getters
@@ -4197,6 +4337,11 @@ class FormDefinitionModel {
     return base.copyWith(requiredSigners: effectiveRequiredSigners);
   }
 
+  /// Resolved form-level delivery & re-sign policy (falls back to sensible
+  /// manual/per-appointment default when unset on legacy templates).
+  FormDeliveryPolicy get effectiveDeliveryPolicy =>
+      deliveryPolicy ?? const FormDeliveryPolicy();
+
   /// True when 2 or more distinct signer roles must sign before PDF lock.
   bool get isMultiPartySignatureForm => effectiveRequiredSigners.length > 1;
 
@@ -4233,6 +4378,8 @@ class FormDefinitionModel {
       'version': version,
       if (submitLabel != null && submitLabel!.trim().isNotEmpty)
         'submit_label': submitLabel,
+      if (changeNotes != null && changeNotes!.trim().isNotEmpty)
+        'change_notes': changeNotes!.trim(),
       'field_count': fieldCount,
       if (versionId != null) 'version_id': versionId,
       if (createdAt != null) 'created_at': createdAt!.toIso8601String(),
@@ -4244,6 +4391,7 @@ class FormDefinitionModel {
       if (versionHistory.isNotEmpty)
         'version_history': versionHistory.map((v) => v.toJson()).toList(),
       'signing_policy': resolvedPolicy.toJson(),
+      if (deliveryPolicy != null) 'delivery_policy': deliveryPolicy!.toJson(),
       if (resolvedPolicy.requiredSigners.isNotEmpty)
         'required_signers':
             resolvedPolicy.requiredSigners.map((r) => r.value).toList(),
@@ -4264,6 +4412,7 @@ class FormDefinitionModel {
     String? version,
     String? versionId,
     String? submitLabel,
+    String? changeNotes,
     DateTime? createdAt,
     DateTime? updatedAt,
     String? createdBy,
@@ -4272,6 +4421,7 @@ class FormDefinitionModel {
     List<String>? tags,
     List<FormVersionHistoryEntry>? versionHistory,
     FormSigningPolicy? signingPolicy,
+    FormDeliveryPolicy? deliveryPolicy,
     List<FormSectionModel>? sections,
   }) {
     return FormDefinitionModel(
@@ -4287,6 +4437,7 @@ class FormDefinitionModel {
       version: version ?? this.version,
       versionId: versionId ?? this.versionId,
       submitLabel: submitLabel ?? this.submitLabel,
+      changeNotes: changeNotes ?? this.changeNotes,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       createdBy: createdBy ?? this.createdBy,
@@ -4295,6 +4446,7 @@ class FormDefinitionModel {
       tags: tags ?? this.tags,
       versionHistory: versionHistory ?? this.versionHistory,
       signingPolicy: signingPolicy ?? this.signingPolicy,
+      deliveryPolicy: deliveryPolicy ?? this.deliveryPolicy,
       sections: sections ?? this.sections,
     );
   }
