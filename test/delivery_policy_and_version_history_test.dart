@@ -341,10 +341,27 @@ void main() {
     );
 
     testWidgets(
-      'SkinSyncFormDeliveryPolicyEditor shows no hardcoded triggers when backend list is empty',
+      'SkinSyncFormDeliveryPolicyEditor supports multi-app multi-trigger selection without switch and shows Signing Scope descriptions',
       (tester) async {
         FormDeliveryPolicy current = const FormDeliveryPolicy();
-        bool createTapped = false;
+        const backendTriggers = <FormTriggerDefinition>[
+          FormTriggerDefinition(
+            triggerKey: 'patient_pre_booking',
+            label: 'Before Booking Confirmation',
+            description: 'Shown in Patient App before confirming booking.',
+            targetApp: FormTargetApp.patientApp,
+            defaultScope: FormSigningScope.patientPerClinic,
+            defaultFrequency: FormSigningFrequency.oncePerVersion,
+          ),
+          FormTriggerDefinition(
+            triggerKey: 'clinic_appointment_checkin',
+            label: 'Appointment Check-In',
+            description: 'Shown in Clinic Portal when checking in patient.',
+            targetApp: FormTargetApp.clinicPortal,
+            defaultScope: FormSigningScope.perAppointment,
+            defaultFrequency: FormSigningFrequency.everyOccurrence,
+          ),
+        ];
 
         await tester.pumpWidget(
           MaterialApp(
@@ -354,11 +371,8 @@ void main() {
                   builder: (context, setState) {
                     return SkinSyncFormDeliveryPolicyEditor(
                       policy: current,
-                      customTriggers: const <FormTriggerDefinition>[],
-                      onCreateCustomTrigger: (draft) async {
-                        createTapped = true;
-                        return draft;
-                      },
+                      customTriggers: backendTriggers,
+                      onCreateCustomTrigger: (draft) async => draft,
                       onChanged: (next) => setState(() => current = next),
                     );
                   },
@@ -368,25 +382,85 @@ void main() {
           ),
         );
 
-        // Starts OFF (Manual Only) with no trigger dropdown shown.
+        // Starts in Manual Attachment Only with no master toggle switch.
         expect(
-          find.byKey(const ValueKey<String>('toggle_auto_runtime_trigger')),
+          find.byKey(const ValueKey<String>('manual_only_status_banner')),
           findsOneWidget,
         );
-        expect(find.textContaining('Before AI Face Scan'), findsNothing);
-
-        // Toggle ON — still zero hardcoded triggers; empty state CTA shown.
-        await tester.tap(
+        expect(
           find.byKey(const ValueKey<String>('toggle_auto_runtime_trigger')),
+          findsNothing,
+        );
+        // Signing Scope description is visible inline.
+        expect(
+          find.text(FormSigningScope.perAppointment.description),
+          findsOneWidget,
+        );
+
+        // Select a trigger in Patient App.
+        await tester.tap(
+          find.byKey(
+            const ValueKey<String>(
+              'trigger_option_patient_app_patient_pre_booking',
+            ),
+          ),
         );
         await tester.pumpAndSettle();
+
+        expect(current.effectiveTriggers, hasLength(1));
+        expect(current.matchesTriggerKey('patient_pre_booking'), isTrue);
+
+        // Switch to Clinic Portal tab and ALSO select a clinic trigger.
+        await tester.tap(
+          find.byKey(const ValueKey<String>('target_app_clinic_portal')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(
+            const ValueKey<String>(
+              'trigger_option_clinic_portal_clinic_appointment_checkin',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(current.effectiveTriggers, hasLength(2));
+        expect(current.matchesTriggerKey('patient_pre_booking'), isTrue);
+        expect(current.matchesTriggerKey('clinic_appointment_checkin'), isTrue);
+        expect(find.text('Active Runtime Triggers (2)'), findsOneWidget);
+
+        // JSON round-trip preserves both multi-app triggers.
+        final restored = FormDeliveryPolicy.fromJson(current.toJson());
+        expect(restored.effectiveTriggers, hasLength(2));
+        expect(restored, current);
+      },
+    );
+
+    testWidgets(
+      'SkinSyncFormDeliveryPolicyEditor shows empty-state card with zero hardcoded triggers when backend list is empty',
+      (tester) async {
+        FormDeliveryPolicy current = const FormDeliveryPolicy();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SkinSyncFormDeliveryPolicyEditor(
+                  policy: current,
+                  customTriggers: const <FormTriggerDefinition>[],
+                  onCreateCustomTrigger: (draft) async => draft,
+                  onChanged: (next) => current = next,
+                ),
+              ),
+            ),
+          ),
+        );
 
         expect(
           find.textContaining('No trigger points registered for'),
           findsOneWidget,
         );
         expect(find.textContaining('Before AI Face Scan'), findsNothing);
-        expect(createTapped, isFalse);
       },
     );
 

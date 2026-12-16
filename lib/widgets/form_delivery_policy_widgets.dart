@@ -3,15 +3,17 @@ import 'package:skinsync_ui_kit/skinsync_ui_kit.dart';
 import '../models/form_delivery_policy.dart';
 import 'form_ui_tokens.dart';
 
-/// App-grouped Runtime Trigger & Re-Sign Policy editor rendered inside the
-/// Form Configuration dialog and (optionally) `SkinSyncFormInspector`.
+/// Multi-App, Multi-Trigger Runtime Delivery & Re-Sign Policy editor rendered
+/// inside the Form Configuration dialog and (optionally) `SkinSyncFormInspector`.
 ///
 /// Trigger points are **100% backend-driven** (`GET /api/{admin|clinic}/forms/triggers`):
-/// - Starting state has no hardcoded trigger points.
-/// - Toggle **Enable Automatic Runtime Trigger** OFF for manual-only forms,
-///   or ON to select a **Target App**, pick a backend **Trigger Point** (or
-///   click **+ New Trigger** to create one), and configure **Signing Scope**,
-///   **Re-Sign Frequency**, **Version-Bump Re-Sign**, and **Blocking** behavior.
+/// - Zero triggers selected → automatically `manual_only` (no extra toggle needed).
+/// - Switch between Target App tabs (`Patient App`, `Clinic Portal`,
+///   `Provider App`, `Admin Portal`) and toggle **one or more** backend trigger
+///   points across one or multiple apps — or click **+ New Trigger** to register
+///   a new runtime trigger key.
+/// - Includes full **Signing Scope** descriptions in both the dropdown list and
+///   inline helper text.
 class SkinSyncFormDeliveryPolicyEditor extends StatefulWidget {
   const SkinSyncFormDeliveryPolicyEditor({
     required this.policy,
@@ -52,26 +54,14 @@ class _SkinSyncFormDeliveryPolicyEditorState
     extends State<SkinSyncFormDeliveryPolicyEditor> {
   static const List<int> _presetDays = <int>[30, 90, 180, 365];
 
-  late bool _autoTriggerEnabled;
   late FormTargetApp _selectedApp;
 
   @override
   void initState() {
     super.initState();
-    _autoTriggerEnabled = widget.policy.isAutomaticTrigger;
-    _selectedApp = widget.policy.effectiveTargetApp;
-  }
-
-  @override
-  void didUpdateWidget(covariant SkinSyncFormDeliveryPolicyEditor oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.policy.isAutomaticTrigger && !_autoTriggerEnabled) {
-      _autoTriggerEnabled = true;
-    }
-    if (widget.policy.targetApp != null &&
-        widget.policy.targetApp != oldWidget.policy.targetApp) {
-      _selectedApp = widget.policy.targetApp!;
-    }
+    _selectedApp = widget.policy.isAutomaticTrigger
+        ? widget.policy.effectiveTargetApp
+        : FormTargetApp.patientApp;
   }
 
   FormDeliveryPolicy get _policy => widget.policy;
@@ -83,33 +73,39 @@ class _SkinSyncFormDeliveryPolicyEditorState
       FormTargetApp.clinicPortal,
       FormTargetApp.providerApp,
     ];
-    if (clinicApps.contains(_selectedApp)) return clinicApps;
-    return <FormTargetApp>[...clinicApps, _selectedApp];
+    final extra = _policy.effectiveTargetApps
+        .where((a) => !clinicApps.contains(a))
+        .toList();
+    if (extra.isEmpty) return clinicApps;
+    return <FormTargetApp>[...clinicApps, ...extra];
   }
 
   List<FormTriggerDefinition> _triggersForApp(FormTargetApp app) {
-    final list = FormTriggerDefinition.forApp(
-      app,
-      customTriggers: widget.customTriggers,
-      allowPlatformTriggers: widget.allowPlatformTriggers,
+    final list = List<FormTriggerDefinition>.from(
+      FormTriggerDefinition.forApp(
+        app,
+        customTriggers: widget.customTriggers,
+        allowPlatformTriggers: widget.allowPlatformTriggers,
+      ),
     );
-    if (_policy.isAutomaticTrigger && _policy.effectiveTargetApp == app) {
-      final activeKey = _policy.effectiveTriggerKey;
-      final hasActive = list.any((t) => t.triggerKey == activeKey);
-      if (!hasActive) {
-        return <FormTriggerDefinition>[
-          ...list,
+    // Preserve any already-bound trigger keys on this form even if not yet in
+    // the backend registry list (e.g., legacy forms or offline preview).
+    for (final binding in _policy.effectiveTriggers) {
+      if (binding.targetApp != app) continue;
+      final exists = list.any((t) => t.triggerKey == binding.normalizedKey);
+      if (!exists) {
+        list.add(
           FormTriggerDefinition(
-            triggerKey: activeKey,
-            label: _policy.displayTriggerLabel(widget.customTriggers),
-            description: 'Configured trigger key ($activeKey).',
+            triggerKey: binding.normalizedKey,
+            label: binding.displayLabel(widget.customTriggers),
+            description: 'Configured trigger key (${binding.normalizedKey}).',
             targetApp: app,
             isSystem: false,
             defaultScope: _policy.scope,
             defaultFrequency: _policy.frequency,
             isBlocking: _policy.isBlocking,
           ),
-        ];
+        );
       }
     }
     return list;
@@ -128,53 +124,14 @@ class _SkinSyncFormDeliveryPolicyEditorState
     }
   }
 
-  void _onToggleAutoTrigger(bool enabled) {
-    setState(() => _autoTriggerEnabled = enabled);
-    if (!enabled) {
-      widget.onChanged(
-        _policy.copyWith(
-          triggerPoint: FormTriggerPoint.manualOnly,
-          clearCustomTriggerKey: true,
-          clearTargetApp: true,
-        ),
-      );
-      return;
-    }
-    final appTriggers = _triggersForApp(_selectedApp);
-    if (appTriggers.isNotEmpty) {
-      widget.onChanged(
-        FormDeliveryPolicy.recommendedForTriggerDefinition(appTriggers.first),
-      );
-    } else {
-      // Keep manualOnly until user picks or creates a backend trigger key.
-      widget.onChanged(_policy.copyWith(targetApp: _selectedApp));
-    }
-  }
-
-  void _onSelectApp(FormTargetApp nextApp) {
-    if (nextApp == _selectedApp) return;
-    setState(() => _selectedApp = nextApp);
-    final nextTriggers = _triggersForApp(nextApp);
-    if (nextTriggers.isNotEmpty) {
-      final sameKeyMatch = nextTriggers
-          .where((t) => t.triggerKey == _policy.effectiveTriggerKey)
-          .firstOrNull;
-      if (sameKeyMatch != null) {
-        widget.onChanged(_policy.copyWith(targetApp: nextApp));
-        return;
-      }
-      widget.onChanged(
-        FormDeliveryPolicy.recommendedForTriggerDefinition(nextTriggers.first),
-      );
-    } else {
-      widget.onChanged(
-        _policy.copyWith(
-          triggerPoint: FormTriggerPoint.manualOnly,
-          clearCustomTriggerKey: true,
-          targetApp: nextApp,
-        ),
-      );
-    }
+  void _copyKey(BuildContext context, String triggerKey) {
+    Clipboard.setData(ClipboardData(text: triggerKey));
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text('Copied trigger key: $triggerKey'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   Future<void> _openCreateTriggerDialog(
@@ -201,14 +158,9 @@ class _SkinSyncFormDeliveryPolicyEditorState
     final created = await callback(draft);
     if (created != null) {
       if (mounted) {
-        setState(() {
-          _autoTriggerEnabled = true;
-          _selectedApp = created.targetApp;
-        });
+        setState(() => _selectedApp = created.targetApp);
       }
-      widget.onChanged(
-        FormDeliveryPolicy.recommendedForTriggerDefinition(created),
-      );
+      widget.onChanged(_policy.toggleTrigger(created));
     }
   }
 
@@ -216,433 +168,427 @@ class _SkinSyncFormDeliveryPolicyEditorState
   Widget build(BuildContext context) {
     final activeApp = _selectedApp;
     final triggers = _triggersForApp(activeApp);
-    final activeKey = _policy.isAutomaticTrigger
-        ? _policy.effectiveTriggerKey
-        : null;
-    final selectedTrigger = activeKey != null
-        ? triggers.where((t) => t.triggerKey == activeKey).firstOrNull
-        : null;
+    final selectedBindings = _policy.effectiveTriggers;
     final showResignToggle =
         _policy.frequency != FormSigningFrequency.everyOccurrence;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        // Master Toggle: Manual Only vs Automatic Runtime Trigger
-        Material(
-          color: CustomColors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: BorderSide(
-              color: _autoTriggerEnabled
-                  ? CustomColors.purple.withValues(alpha: 0.35)
-                  : CustomColors.divider,
-            ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: SwitchListTile.adaptive(
-              key: const ValueKey<String>('toggle_auto_runtime_trigger'),
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              activeTrackColor: CustomColors.purple,
-              title: Text(
-                'Enable Automatic Runtime Trigger',
-                style: SkinSyncFormUi.textStyle(
-                  size: 12.5,
-                  weight: FontWeight.w600,
-                ),
-              ),
-              subtitle: Text(
-                _autoTriggerEnabled
-                    ? 'Form will automatically prompt users at the selected app trigger point.'
-                    : 'Off — manual attachment only (appointments, treatments, or profiles).',
-                style: SkinSyncFormUi.textStyle(
-                  size: 11,
-                  color: CustomColors.grey,
-                ),
-              ),
-              value: _autoTriggerEnabled,
-              onChanged: _onToggleAutoTrigger,
-            ),
-          ),
+        // Active Runtime Triggers Summary Bar (0 = Manual Only, 1+ = Multi-App Chips)
+        _buildSelectedTriggersBar(context, selectedBindings),
+        const SizedBox(height: 12),
+
+        // Step 1: Target App Selector Tabs (with per-app active count badge)
+        _fieldLabel(
+          '1. Select Target App(s) — pick triggers across one or multiple apps',
         ),
-
-        if (_autoTriggerEnabled) ...<Widget>[
-          const SizedBox(height: 12),
-
-          // Step 1: Target App Selector
-          _fieldLabel('1. Target App'),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: _availableApps.map((app) {
-              final isSelected = app == activeApp;
-              return InkWell(
-                key: ValueKey<String>('target_app_${app.value}'),
-                onTap: () => _onSelectApp(app),
-                borderRadius: BorderRadius.circular(10),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 140),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: _availableApps.map((app) {
+            final isSelected = app == activeApp;
+            final count = _policy.triggerCountForApp(app);
+            return InkWell(
+              key: ValueKey<String>('target_app_${app.value}'),
+              onTap: () => setState(() => _selectedApp = app),
+              borderRadius: BorderRadius.circular(10),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 140),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? CustomColors.purple.withValues(alpha: 0.12)
+                      : CustomColors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
                     color: isSelected
-                        ? CustomColors.purple.withValues(alpha: 0.12)
-                        : CustomColors.white,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: isSelected
-                          ? CustomColors.purple
-                          : CustomColors.divider,
-                      width: isSelected ? 1.4 : 1.0,
-                    ),
+                        ? CustomColors.purple
+                        : (count > 0
+                              ? CustomColors.purple.withValues(alpha: 0.4)
+                              : CustomColors.divider),
+                    width: isSelected ? 1.4 : 1.0,
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(
-                        _appIcon(app),
-                        size: 14,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(
+                      _appIcon(app),
+                      size: 14,
+                      color: isSelected || count > 0
+                          ? CustomColors.purple
+                          : CustomColors.darkGrey,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      app.label,
+                      style: SkinSyncFormUi.textStyle(
+                        size: 12,
+                        weight: isSelected ? FontWeight.w700 : FontWeight.w500,
                         color: isSelected
                             ? CustomColors.purple
                             : CustomColors.darkGrey,
                       ),
+                    ),
+                    if (count > 0) ...<Widget>[
                       const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: CustomColors.purple,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '$count',
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: CustomColors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          }).toList(growable: false),
+        ),
+        const SizedBox(height: 12),
+
+        // Step 2: Backend Trigger Points Multi-Select List + "+ New Trigger"
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: _fieldLabel('2. Trigger Points in ${activeApp.label}'),
+            ),
+            if (widget.onCreateCustomTrigger != null)
+              InkWell(
+                key: const ValueKey<String>('add_custom_trigger_btn'),
+                onTap: () => _openCreateTriggerDialog(context, activeApp),
+                borderRadius: BorderRadius.circular(6),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      const Icon(
+                        Icons.add_circle_outline_rounded,
+                        size: 13.5,
+                        color: CustomColors.purple,
+                      ),
+                      const SizedBox(width: 4),
                       Text(
-                        app.label,
+                        'New Trigger',
                         style: SkinSyncFormUi.textStyle(
-                          size: 12,
-                          weight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                          color: isSelected
-                              ? CustomColors.purple
-                              : CustomColors.darkGrey,
+                          size: 11.5,
+                          weight: FontWeight.w700,
+                          color: CustomColors.purple,
                         ),
                       ),
                     ],
                   ),
                 ),
-              );
-            }).toList(growable: false),
-          ),
-          const SizedBox(height: 12),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
 
-          // Step 2: Backend Trigger Point Selector + "+ New Trigger"
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: _fieldLabel('2. Trigger Point in ${activeApp.label}'),
-              ),
-              if (widget.onCreateCustomTrigger != null)
-                InkWell(
-                  key: const ValueKey<String>('add_custom_trigger_btn'),
-                  onTap: () => _openCreateTriggerDialog(context, activeApp),
-                  borderRadius: BorderRadius.circular(6),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        const Icon(
-                          Icons.add_circle_outline_rounded,
-                          size: 13.5,
-                          color: CustomColors.purple,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'New Trigger',
-                          style: SkinSyncFormUi.textStyle(
-                            size: 11.5,
-                            weight: FontWeight.w700,
-                            color: CustomColors.purple,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 5),
-
-          if (widget.isLoadingTriggers && triggers.isEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-              decoration: BoxDecoration(
-                color: CustomColors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: CustomColors.divider),
-              ),
-              child: Row(
-                children: <Widget>[
-                  const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: CustomColors.purple,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Loading trigger points for ${activeApp.label}...',
-                    style: SkinSyncFormUi.textStyle(
-                      size: 12,
-                      color: CustomColors.grey,
-                    ),
-                  ),
-                ],
-              ),
-            )
-          else if (triggers.isEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: CustomColors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: CustomColors.divider),
-              ),
-              child: Row(
-                children: <Widget>[
-                  Icon(
-                    Icons.bolt_outlined,
-                    size: 18,
-                    color: CustomColors.grey.withValues(alpha: 0.9),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          'No trigger points registered for ${activeApp.label} yet',
-                          style: SkinSyncFormUi.textStyle(
-                            size: 12,
-                            weight: FontWeight.w600,
-                            color: CustomColors.navy,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Create a trigger point to assign a reusable runtime trigger key for this app.',
-                          style: SkinSyncFormUi.textStyle(
-                            size: 11,
-                            color: CustomColors.grey,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (widget.onCreateCustomTrigger != null) ...<Widget>[
-                    const SizedBox(width: 10),
-                    OutlinedButton.icon(
-                      onPressed: () =>
-                          _openCreateTriggerDialog(context, activeApp),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: CustomColors.purple,
-                        side: const BorderSide(color: CustomColors.purple),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      icon: const Icon(Icons.add_rounded, size: 15),
-                      label: Text(
-                        'Add Trigger',
-                        style: SkinSyncFormUi.textStyle(
-                          size: 11.5,
-                          weight: FontWeight.w600,
-                          color: CustomColors.purple,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            )
-          else ...<Widget>[
-            DropdownButtonFormField<String>(
-              key: ValueKey<String>(
-                'delivery_trigger_${activeApp.value}_${triggers.length}_${selectedTrigger?.triggerKey ?? 'none'}',
-              ),
-              initialValue: selectedTrigger?.triggerKey,
-              isExpanded: true,
-              decoration: SkinSyncFormUi.inputDecoration(
-                hintText: 'Select a trigger point for ${activeApp.label}',
-              ),
-              items: triggers
-                  .map(
-                    (t) => DropdownMenuItem<String>(
-                      value: t.triggerKey,
-                      child: Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: Text(
-                              t.label,
-                              style: SkinSyncFormUi.textStyle(size: 12),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: CustomColors.lightPurple,
-                              borderRadius: BorderRadius.circular(5),
-                              border: Border.all(
-                                color: CustomColors.purple.withValues(
-                                  alpha: 0.35,
-                                ),
-                              ),
-                            ),
-                            child: Text(
-                              t.triggerKey,
-                              style: const TextStyle(
-                                fontFamily: 'monospace',
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color: CustomColors.purple,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                  .toList(growable: false),
-              onChanged: (nextKey) {
-                if (nextKey == null || nextKey == selectedTrigger?.triggerKey) {
-                  return;
-                }
-                final matched = triggers
-                    .where((t) => t.triggerKey == nextKey)
-                    .firstOrNull;
-                if (matched != null) {
-                  widget.onChanged(
-                    FormDeliveryPolicy.recommendedForTriggerDefinition(matched),
-                  );
-                }
-              },
+        if (widget.isLoadingTriggers && triggers.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+            decoration: BoxDecoration(
+              color: CustomColors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: CustomColors.divider),
             ),
-            if (selectedTrigger != null) ...<Widget>[
-              const SizedBox(height: 6),
-              // Copyable Trigger Key Pill + Description
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 7,
+            child: Row(
+              children: <Widget>[
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: CustomColors.purple,
+                  ),
                 ),
-                decoration: BoxDecoration(
-                  color: CustomColors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: CustomColors.divider),
+                const SizedBox(width: 10),
+                Text(
+                  'Loading trigger points for ${activeApp.label}...',
+                  style: SkinSyncFormUi.textStyle(
+                    size: 12,
+                    color: CustomColors.grey,
+                  ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Text(
-                          'Trigger Key:',
-                          style: SkinSyncFormUi.textStyle(
-                            size: 11,
-                            weight: FontWeight.w600,
-                            color: CustomColors.grey,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: SelectableText(
-                            selectedTrigger.triggerKey,
-                            style: const TextStyle(
-                              fontFamily: 'monospace',
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: CustomColors.purple,
-                            ),
-                          ),
-                        ),
-                        Tooltip(
-                          message: 'Copy trigger key',
-                          child: InkWell(
-                            onTap: () {
-                              Clipboard.setData(
-                                ClipboardData(text: selectedTrigger.triggerKey),
-                              );
-                              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Copied trigger key: ${selectedTrigger.triggerKey}',
-                                  ),
-                                  duration: const Duration(seconds: 2),
-                                ),
-                              );
-                            },
-                            borderRadius: BorderRadius.circular(6),
-                            child: const Padding(
-                              padding: EdgeInsets.all(4),
-                              child: Icon(
-                                Icons.copy_rounded,
-                                size: 14,
-                                color: CustomColors.purple,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (selectedTrigger.description
-                        .trim()
-                        .isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 3),
+              ],
+            ),
+          )
+        else if (triggers.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: CustomColors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: CustomColors.divider),
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  Icons.bolt_outlined,
+                  size: 18,
+                  color: CustomColors.grey.withValues(alpha: 0.9),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
                       Text(
-                        selectedTrigger.description,
+                        'No trigger points registered for ${activeApp.label} yet',
+                        style: SkinSyncFormUi.textStyle(
+                          size: 12,
+                          weight: FontWeight.w600,
+                          color: CustomColors.navy,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Leave empty for manual attachment only, or create a reusable runtime trigger key for ${activeApp.label}.',
                         style: SkinSyncFormUi.textStyle(
                           size: 11,
                           color: CustomColors.grey,
                         ),
                       ),
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ],
-          ],
-        ],
+                if (widget.onCreateCustomTrigger != null) ...<Widget>[
+                  const SizedBox(width: 10),
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        _openCreateTriggerDialog(context, activeApp),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: CustomColors.purple,
+                      side: const BorderSide(color: CustomColors.purple),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    icon: const Icon(Icons.add_rounded, size: 15),
+                    label: Text(
+                      'Add Trigger',
+                      style: SkinSyncFormUi.textStyle(
+                        size: 11.5,
+                        weight: FontWeight.w600,
+                        color: CustomColors.purple,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          )
+        else
+          Column(
+            children: triggers.map((t) {
+              final isChecked = _policy.hasTrigger(activeApp, t.triggerKey);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Material(
+                  color: isChecked
+                      ? CustomColors.purple.withValues(alpha: 0.06)
+                      : CustomColors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(
+                      color: isChecked
+                          ? CustomColors.purple.withValues(alpha: 0.55)
+                          : CustomColors.divider,
+                      width: isChecked ? 1.25 : 1.0,
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    key: ValueKey<String>(
+                      'trigger_option_${activeApp.value}_${t.triggerKey}',
+                    ),
+                    onTap: () => widget.onChanged(_policy.toggleTrigger(t)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 9,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Padding(
+                            padding: const EdgeInsets.only(top: 1),
+                            child: Icon(
+                              isChecked
+                                  ? Icons.check_box_rounded
+                                  : Icons.check_box_outline_blank_rounded,
+                              size: 18,
+                              color: isChecked
+                                  ? CustomColors.purple
+                                  : CustomColors.grey,
+                            ),
+                          ),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: <Widget>[
+                                    Text(
+                                      t.label,
+                                      style: SkinSyncFormUi.textStyle(
+                                        size: 12.5,
+                                        weight: isChecked
+                                            ? FontWeight.w700
+                                            : FontWeight.w600,
+                                        color: CustomColors.navy,
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: CustomColors.lightPurple,
+                                        borderRadius: BorderRadius.circular(5),
+                                        border: Border.all(
+                                          color: CustomColors.purple.withValues(
+                                            alpha: 0.35,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        t.triggerKey,
+                                        style: const TextStyle(
+                                          fontFamily: 'monospace',
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w600,
+                                          color: CustomColors.purple,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (t.description.trim().isNotEmpty) ...<Widget>[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    t.description.trim(),
+                                    style: SkinSyncFormUi.textStyle(
+                                      size: 11,
+                                      color: CustomColors.grey,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          Tooltip(
+                            message: 'Copy trigger key',
+                            child: InkWell(
+                              onTap: () => _copyKey(context, t.triggerKey),
+                              borderRadius: BorderRadius.circular(6),
+                              child: const Padding(
+                                padding: EdgeInsets.all(4),
+                                child: Icon(
+                                  Icons.copy_rounded,
+                                  size: 14,
+                                  color: CustomColors.purple,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(growable: false),
+          ),
+
         const SizedBox(height: 12),
 
-        // Step 3: Signing Scope
+        // Step 3: Signing Scope (with full descriptions in menu & inline helper)
         _fieldLabel('Signing Scope'),
         const SizedBox(height: 5),
         DropdownButtonFormField<FormSigningScope>(
           key: ValueKey<String>('delivery_scope_${_policy.scope.value}'),
           initialValue: _policy.scope,
           isExpanded: true,
+          itemHeight: null,
           decoration: SkinSyncFormUi.inputDecoration(),
+          selectedItemBuilder: (context) => FormSigningScope.values
+              .map(
+                (s) => Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    s.label,
+                    style: SkinSyncFormUi.textStyle(
+                      size: 12.5,
+                      weight: FontWeight.w500,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              )
+              .toList(growable: false),
           items: FormSigningScope.values
               .map(
                 (s) => DropdownMenuItem<FormSigningScope>(
                   value: s,
-                  child: Text(
-                    s.label,
-                    style: SkinSyncFormUi.textStyle(size: 12),
-                    overflow: TextOverflow.ellipsis,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          s.label,
+                          style: SkinSyncFormUi.textStyle(
+                            size: 12.5,
+                            weight: FontWeight.w600,
+                            color: CustomColors.navy,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          s.description,
+                          style: SkinSyncFormUi.textStyle(
+                            size: 11,
+                            color: CustomColors.grey,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               )
@@ -651,6 +597,14 @@ class _SkinSyncFormDeliveryPolicyEditorState
             if (next == null) return;
             widget.onChanged(_policy.copyWith(scope: next));
           },
+        ),
+        const SizedBox(height: 4),
+        Text(
+          _policy.scope.description,
+          style: SkinSyncFormUi.textStyle(
+            size: 11,
+            color: CustomColors.grey,
+          ),
         ),
         const SizedBox(height: 12),
 
@@ -790,7 +744,7 @@ class _SkinSyncFormDeliveryPolicyEditorState
               ),
             ),
             subtitle: Text(
-              'User cannot proceed past this trigger until required signature(s) are completed.',
+              'User cannot proceed past any selected trigger until required signature(s) are completed.',
               style: SkinSyncFormUi.textStyle(
                 size: 11,
                 color: CustomColors.grey,
@@ -854,6 +808,222 @@ class _SkinSyncFormDeliveryPolicyEditorState
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildSelectedTriggersBar(
+    BuildContext context,
+    List<FormTriggerBinding> selectedBindings,
+  ) {
+    if (selectedBindings.isEmpty) {
+      return Container(
+        key: const ValueKey<String>('manual_only_status_banner'),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: CustomColors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: CustomColors.divider),
+        ),
+        child: Row(
+          children: <Widget>[
+            const Icon(
+              Icons.link_rounded,
+              size: 16,
+              color: CustomColors.darkGrey,
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'Manual Attachment Only',
+                    style: SkinSyncFormUi.textStyle(
+                      size: 12,
+                      weight: FontWeight.w700,
+                      color: CustomColors.navy,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    'No automatic triggers selected. Pick one or more trigger points below (across any app) to auto-prompt this form.',
+                    style: SkinSyncFormUi.textStyle(
+                      size: 11,
+                      color: CustomColors.grey,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      key: const ValueKey<String>('selected_triggers_summary_bar'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: CustomColors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: CustomColors.purple.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Icon(
+                Icons.bolt_rounded,
+                size: 15,
+                color: CustomColors.purple,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Active Runtime Triggers (${selectedBindings.length})',
+                  style: SkinSyncFormUi.textStyle(
+                    size: 12,
+                    weight: FontWeight.w700,
+                    color: CustomColors.navy,
+                  ),
+                ),
+              ),
+              InkWell(
+                key: const ValueKey<String>('clear_all_triggers_btn'),
+                onTap: () => widget.onChanged(_policy.clearTriggers()),
+                borderRadius: BorderRadius.circular(6),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  child: Text(
+                    'Clear All',
+                    style: SkinSyncFormUi.textStyle(
+                      size: 11,
+                      weight: FontWeight.w600,
+                      color: CustomColors.red,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: selectedBindings.map((b) {
+              final label = b.displayLabel(widget.customTriggers);
+              return Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: CustomColors.lightPurple.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: CustomColors.purple.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(
+                      _appIcon(b.targetApp),
+                      size: 13,
+                      color: CustomColors.purple,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 3,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: <Widget>[
+                          Text(
+                            '${b.targetApp.label}: $label',
+                            style: SkinSyncFormUi.textStyle(
+                              size: 11.5,
+                              weight: FontWeight.w600,
+                              color: CustomColors.navy,
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: CustomColors.white,
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color: CustomColors.purple.withValues(
+                                  alpha: 0.25,
+                                ),
+                              ),
+                            ),
+                            child: Text(
+                              b.normalizedKey,
+                              style: const TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: CustomColors.purple,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Tooltip(
+                      message: 'Copy trigger key',
+                      child: InkWell(
+                        onTap: () => _copyKey(context, b.normalizedKey),
+                        borderRadius: BorderRadius.circular(4),
+                        child: const Padding(
+                          padding: EdgeInsets.all(2),
+                          child: Icon(
+                            Icons.copy_rounded,
+                            size: 12.5,
+                            color: CustomColors.purple,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Tooltip(
+                      message: 'Remove trigger',
+                      child: InkWell(
+                        key: ValueKey<String>(
+                          'remove_trigger_${b.targetApp.value}_${b.normalizedKey}',
+                        ),
+                        onTap: () => widget.onChanged(_policy.removeTrigger(b)),
+                        borderRadius: BorderRadius.circular(4),
+                        child: const Padding(
+                          padding: EdgeInsets.all(2),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 13.5,
+                            color: CustomColors.darkGrey,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(growable: false),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1129,6 +1299,7 @@ class _CreateCustomTriggerDialogState
                 ),
                 const SizedBox(height: 12),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Expanded(
                       child: Column(
@@ -1148,14 +1319,53 @@ class _CreateCustomTriggerDialogState
                             ),
                             initialValue: _defaultScope,
                             isExpanded: true,
+                            itemHeight: null,
                             decoration: SkinSyncFormUi.inputDecoration(),
+                            selectedItemBuilder: (context) => FormSigningScope
+                                .values
+                                .map(
+                                  (s) => Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      s.shortLabel,
+                                      style: SkinSyncFormUi.textStyle(size: 12),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                )
+                                .toList(growable: false),
                             items: FormSigningScope.values
                                 .map(
                                   (s) => DropdownMenuItem<FormSigningScope>(
                                     value: s,
-                                    child: Text(
-                                      s.shortLabel,
-                                      style: SkinSyncFormUi.textStyle(size: 12),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 5,
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: <Widget>[
+                                          Text(
+                                            s.label,
+                                            style: SkinSyncFormUi.textStyle(
+                                              size: 12,
+                                              weight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 1),
+                                          Text(
+                                            s.description,
+                                            style: SkinSyncFormUi.textStyle(
+                                              size: 10.5,
+                                              color: CustomColors.grey,
+                                            ),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 )
@@ -1257,7 +1467,10 @@ class _CreateCustomTriggerDialogState
 }
 
 /// Compact App, Trigger Point, Key & Re-Sign badge strip for Admin / Clinic
-/// form listing tables.
+/// form listing tables, inspector summary cards, and detail screens.
+///
+/// Automatically adapts between Manual Only, Single-Trigger, and Multi-App /
+/// Multi-Trigger configurations.
 class SkinSyncFormDeliveryBadges extends StatelessWidget {
   const SkinSyncFormDeliveryBadges({
     required this.policy,
@@ -1265,6 +1478,7 @@ class SkinSyncFormDeliveryBadges extends StatelessWidget {
     this.showTargetApp = true,
     this.showTriggerKey = false,
     this.showFrequency = true,
+    this.maxVisibleTriggers = 2,
     super.key,
   });
 
@@ -1273,6 +1487,10 @@ class SkinSyncFormDeliveryBadges extends StatelessWidget {
   final bool showTargetApp;
   final bool showTriggerKey;
   final bool showFrequency;
+
+  /// Caps inline trigger badges in dense table cells (remaining shown as `+N more`).
+  /// Set to `null` to display all bindings.
+  final int? maxVisibleTriggers;
 
   IconData _appIcon(FormTargetApp app) {
     switch (app) {
@@ -1287,14 +1505,61 @@ class SkinSyncFormDeliveryBadges extends StatelessWidget {
     }
   }
 
+  Widget _copyableKeyChip(BuildContext context, String triggerKey) {
+    return InkWell(
+      onTap: () {
+        Clipboard.setData(ClipboardData(text: triggerKey));
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text('Copied trigger key: $triggerKey'),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      },
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: CustomColors.offWhite,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: CustomColors.divider),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              triggerKey,
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: CustomColors.purple,
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Icon(
+              Icons.copy_rounded,
+              size: 10.5,
+              color: CustomColors.purple,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isAuto = policy.isAutomaticTrigger;
-    final app = policy.effectiveTargetApp;
-    final triggerLabel = policy.displayTriggerShortLabel(customTriggers);
+    final active = policy.effectiveTriggers;
     final freqText = policy.frequency == FormSigningFrequency.everyNDays
         ? 'Every ${policy.validForDays ?? 365}d'
         : policy.frequency.shortLabel;
+
+    final visible = maxVisibleTriggers != null &&
+            active.length > maxVisibleTriggers!
+        ? active.take(maxVisibleTriggers!).toList(growable: false)
+        : active;
+    final overflowCount = active.length - visible.length;
 
     return Tooltip(
       message: policy.plainEnglishSummaryWith(customTriggers),
@@ -1302,77 +1567,59 @@ class SkinSyncFormDeliveryBadges extends StatelessWidget {
         spacing: 5,
         runSpacing: 4,
         children: <Widget>[
-          if (showTargetApp && isAuto)
+          if (active.isEmpty)
             SkinSyncFormUi.badge(
-              label: app.label,
-              icon: _appIcon(app),
-              background: CustomColors.navy.withValues(alpha: 0.08),
-              foreground: CustomColors.navy,
-              borderColor: CustomColors.navy.withValues(alpha: 0.18),
-            ),
-          SkinSyncFormUi.badge(
-            label: triggerLabel,
-            icon: isAuto ? Icons.bolt_rounded : Icons.link_rounded,
-            background: isAuto
-                ? CustomColors.lightPurple
-                : CustomColors.offWhite,
-            foreground: isAuto ? CustomColors.purple : CustomColors.darkGrey,
-            borderColor: isAuto
-                ? CustomColors.purple.withValues(alpha: 0.25)
-                : CustomColors.divider,
-          ),
-          if (showTriggerKey && isAuto)
-            InkWell(
-              onTap: () {
-                Clipboard.setData(
-                  ClipboardData(text: policy.effectiveTriggerKey),
-                );
-                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'Copied trigger key: ${policy.effectiveTriggerKey}',
-                    ),
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-              },
-              borderRadius: BorderRadius.circular(6),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: CustomColors.offWhite,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: CustomColors.divider),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      policy.effectiveTriggerKey,
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: CustomColors.purple,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    const Icon(
-                      Icons.copy_rounded,
-                      size: 10.5,
-                      color: CustomColors.grey,
-                    ),
-                  ],
-                ),
+              label: FormTriggerPoint.manualOnly.shortLabel,
+              icon: Icons.link_rounded,
+              background: CustomColors.offWhite,
+              foreground: CustomColors.darkGrey,
+              borderColor: CustomColors.divider,
+            )
+          else if (active.length == 1) ...<Widget>[
+            if (showTargetApp)
+              SkinSyncFormUi.badge(
+                label: active.first.targetApp.label,
+                icon: _appIcon(active.first.targetApp),
+                background: CustomColors.navy.withValues(alpha: 0.08),
+                foreground: CustomColors.navy,
+                borderColor: CustomColors.navy.withValues(alpha: 0.18),
               ),
+            SkinSyncFormUi.badge(
+              label: active.first.displayShortLabel(customTriggers),
+              icon: Icons.bolt_rounded,
+              background: CustomColors.lightPurple,
+              foreground: CustomColors.purple,
+              borderColor: CustomColors.purple.withValues(alpha: 0.25),
             ),
+            if (showTriggerKey)
+              _copyableKeyChip(context, active.first.normalizedKey),
+          ] else ...<Widget>[
+            for (final b in visible) ...<Widget>[
+              SkinSyncFormUi.badge(
+                label: showTargetApp
+                    ? '${b.targetApp.label}: ${b.displayShortLabel(customTriggers)}'
+                    : b.displayShortLabel(customTriggers),
+                icon: _appIcon(b.targetApp),
+                background: CustomColors.lightPurple,
+                foreground: CustomColors.purple,
+                borderColor: CustomColors.purple.withValues(alpha: 0.25),
+              ),
+              if (showTriggerKey) _copyableKeyChip(context, b.normalizedKey),
+            ],
+            if (overflowCount > 0)
+              SkinSyncFormUi.badge(
+                label: '+$overflowCount more',
+                background: CustomColors.navy.withValues(alpha: 0.08),
+                foreground: CustomColors.navy,
+                borderColor: CustomColors.navy.withValues(alpha: 0.18),
+              ),
+          ],
           if (showFrequency)
             SkinSyncFormUi.badge(
               label: freqText,
-              icon: Icons.repeat_rounded,
-              background: CustomColors.navy.withValues(alpha: 0.06),
-              foreground: CustomColors.navy,
-              borderColor: CustomColors.navy.withValues(alpha: 0.14),
+              background: CustomColors.offWhite,
+              foreground: CustomColors.darkGrey,
+              borderColor: CustomColors.divider,
             ),
         ],
       ),
