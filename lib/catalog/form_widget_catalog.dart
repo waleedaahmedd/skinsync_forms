@@ -838,14 +838,14 @@ class FormWidgetLibraryCatalog {
           label: 'SkinSync Authorized Representative Name',
           group: 'Document',
           namespace: FormBindingNamespace.form,
-          sampleValue: 'SkinSync Authorized Representative',
+          sampleValue: SkinSyncDefaultAdminSigner.name,
         ),
         FormTemplateBindingKey(
           key: 'form.skinsync_signer_title',
           label: 'SkinSync Authorized Representative Title',
           group: 'Document',
           namespace: FormBindingNamespace.form,
-          sampleValue: 'Authorized Representative, SkinSync AI, Inc.',
+          sampleValue: SkinSyncDefaultAdminSigner.title,
         ),
       ];
 
@@ -1021,11 +1021,10 @@ class FormWidgetLibraryCatalog {
         'document.signed_date': 'Nov 29, 2026 10:30 AM',
         'signed_package_version': 'Package v1.1',
         'document.signed_package_version': 'Package v1.1',
-        'skinsync_signer_name': 'Yasser Almanaseer',
-        'form.skinsync_signer_name': 'Yasser Almanaseer',
-        'skinsync_signer_title': 'Authorized Representative, SkinSync AI, Inc.',
-        'form.skinsync_signer_title':
-            'Authorized Representative, SkinSync AI, Inc.',
+        'skinsync_signer_name': SkinSyncDefaultAdminSigner.name,
+        'form.skinsync_signer_name': SkinSyncDefaultAdminSigner.name,
+        'skinsync_signer_title': SkinSyncDefaultAdminSigner.title,
+        'form.skinsync_signer_title': SkinSyncDefaultAdminSigner.title,
       },
     );
   }

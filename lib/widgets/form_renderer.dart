@@ -92,11 +92,45 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
     return base;
   }
 
+  bool get _hasSkinSyncAdminSigner {
+    if (_effectivePolicy.requiredSigners.any((r) => r.isAutoSignedByDefault)) {
+      return true;
+    }
+    for (final section in widget.formDefinition.sections) {
+      for (final field in section.fields) {
+        if (field.type == FormDynamicFieldType.signature &&
+            field.signerRole.isAutoSignedByDefault) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  String get _resolvedAdminSignerName {
+    final resolved =
+        widget.formContext.resolveValue('form.skinsync_signer_name') ??
+        widget.formContext.resolveValue('skinsync_signer_name');
+    final str = resolved?.toString().trim() ?? '';
+    return str.isNotEmpty ? str : SkinSyncSignatureCodec.defaultAdminSignatureName;
+  }
+
+  String get _resolvedAdminSignerTitle {
+    final resolved =
+        widget.formContext.resolveValue('form.skinsync_signer_title') ??
+        widget.formContext.resolveValue('skinsync_signer_title');
+    final str = resolved?.toString().trim() ?? '';
+    return str.isNotEmpty ? str : SkinSyncSignatureCodec.defaultAdminSignatureTitle;
+  }
+
   Set<FormSignerRole> get _priorCompletedSigners {
     final result = <FormSignerRole>{
       ...widget.completedSigners,
       ...?widget.existingSubmission?.completedSigners,
     };
+    if (_hasSkinSyncAdminSigner) {
+      result.add(FormSignerRole.skinsyncAdmin);
+    }
     final existingSigs = widget.existingSubmission?.signatures;
     if (existingSigs != null) {
       for (final entry in existingSigs.entries) {
@@ -165,25 +199,65 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
                 existingSignatures[field.signerRole.value];
             if (SkinSyncSignatureCodec.hasSignatureValue(existingSig)) {
               _formValues[fieldKey] = existingSig;
-            } else if (!isFieldLockedByPriorSigner &&
-                widget.audienceRole == FormAudienceRole.superAdmin &&
-                field.signerRole == FormSignerRole.skinsyncAdmin) {
-              _formValues[fieldKey] =
-                  SkinSyncSignatureCodec.defaultAdminSignatureName;
+            } else if (field.signerRole.isAutoSignedByDefault) {
+              // Universally pre-fill SkinSync Admin / Authorized Representative
+              // signature across all viewer roles and read-only / preview modes.
+              _formValues[fieldKey] = _resolvedAdminSignerName;
             }
           }
-        } else if (mergedInitial.containsKey(fieldKey)) {
-          _formValues[fieldKey] = mergedInitial[fieldKey];
-        } else if (mergedInitial.containsKey(field.id)) {
-          _formValues[fieldKey] = mergedInitial[field.id];
         } else {
-          final resolved = FormsBindingResolver.resolveFieldValue(
-            field.profileMapping ?? field.dataBinding?.entityKey,
-            field.defaultValue,
-            widget.formContext,
-          );
-          if (resolved != null) {
-            _formValues[fieldKey] = resolved;
+          final rawInitial = mergedInitial.containsKey(fieldKey)
+              ? mergedInitial[fieldKey]
+              : (mergedInitial.containsKey(field.id)
+                    ? mergedInitial[field.id]
+                    : null);
+          final hasNonEmptyInitial =
+              rawInitial != null && rawInitial.toString().trim().isNotEmpty;
+          final isFixedAdminDetail =
+              SkinSyncDefaultAdminSigner.isFixedDetailKey(fieldKey) ||
+              SkinSyncDefaultAdminSigner.isFixedDetailKey(
+                field.profileMapping,
+              ) ||
+              SkinSyncDefaultAdminSigner.isSignerDateKey(fieldKey);
+
+          if (hasNonEmptyInitial) {
+            _formValues[fieldKey] = rawInitial;
+          } else if (isFixedAdminDetail) {
+            if (SkinSyncDefaultAdminSigner.isSignerNameKey(fieldKey) ||
+                SkinSyncDefaultAdminSigner.isSignerNameKey(
+                  field.profileMapping,
+                )) {
+              _formValues[fieldKey] = _resolvedAdminSignerName;
+            } else if (SkinSyncDefaultAdminSigner.isSignerTitleKey(fieldKey) ||
+                SkinSyncDefaultAdminSigner.isSignerTitleKey(
+                  field.profileMapping,
+                )) {
+              _formValues[fieldKey] = _resolvedAdminSignerTitle;
+            } else {
+              final resolved = FormsBindingResolver.resolveFieldValue(
+                field.profileMapping ??
+                    field.dataBinding?.entityKey ??
+                    'document.signed_date',
+                field.defaultValue,
+                widget.formContext,
+              );
+              if (resolved != null) {
+                _formValues[fieldKey] = resolved;
+              }
+            }
+          } else if (mergedInitial.containsKey(fieldKey)) {
+            _formValues[fieldKey] = mergedInitial[fieldKey];
+          } else if (mergedInitial.containsKey(field.id)) {
+            _formValues[fieldKey] = mergedInitial[field.id];
+          } else {
+            final resolved = FormsBindingResolver.resolveFieldValue(
+              field.profileMapping ?? field.dataBinding?.entityKey,
+              field.defaultValue,
+              widget.formContext,
+            );
+            if (resolved != null) {
+              _formValues[fieldKey] = resolved;
+            }
           }
         }
       }
@@ -309,10 +383,12 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
       ...?existing?.signerRecords,
     };
 
+    final resolvedAdminName = _resolvedAdminSignerName;
+    final resolvedAdminTitle = _resolvedAdminSignerTitle;
+
     final submittedByName =
         (widget.audienceRole == FormAudienceRole.superAdmin
-                ? (widget.formContext.resolveValue('skinsync_signer_name') ??
-                      SkinSyncSignatureCodec.defaultAdminSignatureName)
+                ? resolvedAdminName
                 : widget.audienceRole == FormAudienceRole.provider
                     ? widget.formContext.resolveValue('provider.name')
                     : widget.audienceRole == FormAudienceRole.clinicStaff ||
@@ -336,7 +412,15 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
           extractedSignatures[key] = strVal;
           completedSet.add(role);
 
-          if (!signerRecords.containsKey(roleKey) ||
+          if (role.isAutoSignedByDefault) {
+            signerRecords[roleKey] = FormSignerRecord(
+              role: role,
+              signerName: resolvedAdminName,
+              signerCredentials: resolvedAdminTitle,
+              signedAt: signerRecords[roleKey]?.signedAt ?? now,
+              signatureData: strVal,
+            );
+          } else if (!signerRecords.containsKey(roleKey) ||
               role.matchesAudienceRole(widget.audienceRole)) {
             signerRecords[roleKey] = FormSignerRecord(
               role: role,
@@ -351,13 +435,38 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
       }
     }
 
+    // Guarantee fixed platform admin signer is always recorded whenever
+    // `skinsync_admin` is part of the form's signing policy or signature fields.
+    if (_hasSkinSyncAdminSigner) {
+      const adminRole = FormSignerRole.skinsyncAdmin;
+      final adminRoleKey = adminRole.value;
+      final adminSig =
+          SkinSyncSignatureCodec.hasSignatureValue(
+                extractedSignatures[adminRoleKey],
+              )
+              ? extractedSignatures[adminRoleKey]!
+              : resolvedAdminName;
+      extractedSignatures[adminRoleKey] = adminSig;
+      completedSet.add(adminRole);
+      signerRecords.putIfAbsent(
+        adminRoleKey,
+        () => FormSignerRecord(
+          role: adminRole,
+          signerName: resolvedAdminName,
+          signerCredentials: resolvedAdminTitle,
+          signedAt: now,
+          signatureData: adminSig,
+        ),
+      );
+    }
+
     final requiredSigners = policy.requiredSigners;
     final completedSigners = <FormSignerRole>[
       ...requiredSigners.where(completedSet.contains),
       ...completedSet.where((r) => !requiredSigners.contains(r)),
     ];
     final pendingSigners = requiredSigners
-        .where((r) => !completedSet.contains(r))
+        .where((r) => !r.isAutoSignedByDefault && !completedSet.contains(r))
         .toList();
 
     final FormSubmissionStatus resolvedStatus;
@@ -509,7 +618,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
                   ? Icons.edit_rounded
                   : Icons.schedule_rounded;
               final statusSuffix = signed
-                  ? 'Signed'
+                  ? (role.isAutoSignedByDefault ? 'Pre-Signed' : 'Signed')
                   : isCurrentTurn
                   ? 'Your Turn'
                   : 'Pending';

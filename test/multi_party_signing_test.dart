@@ -288,7 +288,7 @@ void main() {
     );
 
     testWidgets(
-      'SkinSyncFormRenderer auto-fills Yasser Almanaseer on skinsync_admin signature for superAdmin',
+      'SkinSyncFormRenderer universally auto-fills Yasser Almanaseer & HIPAA Compliance Officer across all roles and finalizes immediately on clinic sign',
       (WidgetTester tester) async {
         final adminForm = FormDefinitionModel(
           id: 202,
@@ -323,43 +323,49 @@ void main() {
                   signerRole: FormSignerRole.skinsyncAdmin,
                   rolePermissions: FieldRolePermissions.skinsyncAdminSignature,
                 ),
+                const FormDynamicFieldModel(
+                  id: 'admin_name',
+                  fieldKey: 'form.skinsync_signer_name',
+                  label: 'SkinSync Representative Name',
+                  type: FormDynamicFieldType.shortText,
+                  isRequired: true,
+                  profileMapping: 'form.skinsync_signer_name',
+                  rolePermissions: FieldRolePermissions.skinsyncAdminSignature,
+                ),
+                const FormDynamicFieldModel(
+                  id: 'admin_title',
+                  fieldKey: 'form.skinsync_signer_title',
+                  label: 'SkinSync Representative Title',
+                  type: FormDynamicFieldType.shortText,
+                  isRequired: true,
+                  defaultValue: 'Authorized Representative, SkinSync AI Inc.',
+                  profileMapping: 'form.skinsync_signer_title',
+                  rolePermissions: FieldRolePermissions.skinsyncAdminSignature,
+                ),
               ],
             ),
           ],
         );
 
-        const partialByClinic = FormSubmissionModel(
-          submissionId: 'sub_clinic_1',
-          templateId: 202,
-          templateVersion: 'v1.0',
-          status: FormSubmissionStatus.partiallySigned,
-          requiredSigners: <FormSignerRole>[
-            FormSignerRole.clinicWitness,
-            FormSignerRole.skinsyncAdmin,
-          ],
-          completedSigners: <FormSignerRole>[FormSignerRole.clinicWitness],
-          responses: <String, dynamic>{
-            'form.clinic_signature': 'Clinic Owner Signed',
-            'form.skinsync_admin_signature': '',
-          },
-          signatures: <String, String>{
-            'clinic_witness': 'Clinic Owner Signed',
-            'form.clinic_signature': 'Clinic Owner Signed',
-          },
-        );
-
-        final rendererKey = GlobalKey<SkinSyncFormRendererState>();
+        // 1. Clinic Admin opens pending form with empty context -> SkinSync Admin
+        //    signature, name, and designation are universally pre-filled & locked,
+        //    and clinic fields remain editable.
+        final clinicKey = GlobalKey<SkinSyncFormRendererState>();
         FormSubmissionResult? submitted;
 
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
               body: SkinSyncFormRenderer(
-                key: rendererKey,
+                key: clinicKey,
                 formDefinition: adminForm,
-                formContext: FormsBindingRegistry.samplePreviewContext(),
-                audienceRole: FormAudienceRole.superAdmin,
-                existingSubmission: partialByClinic,
+                formContext: const FormContextHolder(
+                  clinicData: <String, dynamic>{'name': 'Glow MedSpa'},
+                ),
+                audienceRole: FormAudienceRole.clinicAdmin,
+                initialValues: const <String, dynamic>{
+                  'form.clinic_signature': 'Dr. Elena Rostova',
+                },
                 onSubmissionResult: (res) => submitted = res,
               ),
             ),
@@ -368,14 +374,31 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          rendererKey.currentState!.currentValues['form.skinsync_admin_signature'],
+          clinicKey.currentState!.currentValues['form.skinsync_admin_signature'],
           SkinSyncSignatureCodec.defaultAdminSignatureName,
         );
-        expect(find.text('Yasser Almanaseer'), findsOneWidget);
+        expect(
+          clinicKey.currentState!.currentValues['form.skinsync_signer_name'],
+          'Yasser Almanaseer',
+        );
+        expect(
+          clinicKey.currentState!.currentValues['form.skinsync_signer_title'],
+          'HIPAA Compliance Officer',
+        );
+        expect(find.text('Yasser Almanaseer'), findsWidgets);
+        expect(find.text('HIPAA Compliance Officer'), findsWidgets);
 
-        final ok = rendererKey.currentState!.validateAndSubmit();
+        // Clinic submits -> NO pending admin counter-sign; immediate final PDF!
+        final ok = clinicKey.currentState!.validateAndSubmit();
         expect(ok, isTrue);
         expect(submitted, isNotNull);
+        expect(submitted!.pendingSigners, isEmpty);
+        expect(submitted!.shouldGenerateFinalPdf, isTrue);
+        expect(submitted!.submission.status, FormSubmissionStatus.signed);
+        expect(
+          submitted!.signatures['clinic_witness'],
+          'Dr. Elena Rostova',
+        );
         expect(
           submitted!.signatures['skinsync_admin'],
           'Yasser Almanaseer',
@@ -384,21 +407,48 @@ void main() {
           submitted!.submission.signerRecords['skinsync_admin']?.signerName,
           'Yasser Almanaseer',
         );
-        expect(submitted!.shouldGenerateFinalPdf, isTrue);
+        expect(
+          submitted!
+              .submission
+              .signerRecords['skinsync_admin']
+              ?.signerCredentials,
+          'HIPAA Compliance Officer',
+        );
+
+        // Final PDF generates cleanly with default admin signature & designation
+        final pdfBytes = await submitted!.generatePdfBytes();
+        expect(pdfBytes, isNotEmpty);
+        expect(String.fromCharCodes(pdfBytes.take(5)), '%PDF-');
       },
     );
 
     testWidgets(
-      'SkinSyncFormRenderer does not auto-fill admin signature when readOnly or clinicAdmin',
+      'SkinSyncFormRenderer auto-fills Yasser Almanaseer & HIPAA Compliance Officer in readOnly, patient, and superAdmin modes',
       (WidgetTester tester) async {
         final adminForm = FormDefinitionModel(
           id: 203,
-          name: 'Clinic Mutual BAA',
+          name: 'Platform Compliance Agreement',
+          signingPolicy: const FormSigningPolicy(
+            requiredSigners: <FormSignerRole>[
+              FormSignerRole.patient,
+              FormSignerRole.skinsyncAdmin,
+            ],
+            signingOrder: FormSigningOrder.sequential,
+          ),
           sections: <FormSectionModel>[
             FormSectionModel(
               id: 'sec_sig',
               title: 'Signatures',
               fields: <FormDynamicFieldModel>[
+                const FormDynamicFieldModel(
+                  id: 'patient_sig',
+                  fieldKey: 'form.patient_signature',
+                  label: 'Patient Signature',
+                  type: FormDynamicFieldType.signature,
+                  isRequired: true,
+                  signerRole: FormSignerRole.patient,
+                  rolePermissions: FieldRolePermissions.patientSignature,
+                ),
                 const FormDynamicFieldModel(
                   id: 'admin_sig',
                   fieldKey: 'form.skinsync_admin_signature',
@@ -413,6 +463,7 @@ void main() {
           ],
         );
 
+        // Read-only viewer mode
         final readOnlyKey = GlobalKey<SkinSyncFormRendererState>();
         await tester.pumpWidget(
           MaterialApp(
@@ -420,7 +471,7 @@ void main() {
               body: SkinSyncFormRenderer(
                 key: readOnlyKey,
                 formDefinition: adminForm,
-                formContext: FormsBindingRegistry.samplePreviewContext(),
+                formContext: const FormContextHolder(),
                 audienceRole: FormAudienceRole.superAdmin,
                 isReadOnly: true,
               ),
@@ -429,27 +480,49 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(
-          readOnlyKey.currentState!.currentValues['form.skinsync_admin_signature'],
-          isNull,
+          readOnlyKey
+              .currentState!
+              .currentValues['form.skinsync_admin_signature'],
+          'Yasser Almanaseer',
         );
+        expect(find.text('Yasser Almanaseer'), findsOneWidget);
+        expect(find.text('HIPAA Compliance Officer'), findsOneWidget);
 
-        final clinicKey = GlobalKey<SkinSyncFormRendererState>();
+        // Patient interactive mode: patient signs and immediately converts to final PDF
+        final patientKey = GlobalKey<SkinSyncFormRendererState>();
+        FormSubmissionResult? patientSubmitted;
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
               body: SkinSyncFormRenderer(
-                key: clinicKey,
+                key: patientKey,
                 formDefinition: adminForm,
-                formContext: FormsBindingRegistry.samplePreviewContext(),
-                audienceRole: FormAudienceRole.clinicAdmin,
+                formContext: const FormContextHolder(
+                  patientData: <String, dynamic>{'full_name': 'Jane Doe'},
+                ),
+                audienceRole: FormAudienceRole.patient,
+                initialValues: const <String, dynamic>{
+                  'form.patient_signature': 'Jane Doe',
+                },
+                onSubmissionResult: (res) => patientSubmitted = res,
               ),
             ),
           ),
         );
         await tester.pumpAndSettle();
         expect(
-          clinicKey.currentState!.currentValues['form.skinsync_admin_signature'],
-          isNull,
+          patientKey
+              .currentState!
+              .currentValues['form.skinsync_admin_signature'],
+          'Yasser Almanaseer',
+        );
+        expect(patientKey.currentState!.validateAndSubmit(), isTrue);
+        expect(patientSubmitted, isNotNull);
+        expect(patientSubmitted!.shouldGenerateFinalPdf, isTrue);
+        expect(patientSubmitted!.pendingSigners, isEmpty);
+        expect(
+          patientSubmitted!.signatures['skinsync_admin'],
+          'Yasser Almanaseer',
         );
       },
     );

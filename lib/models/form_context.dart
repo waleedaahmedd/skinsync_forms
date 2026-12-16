@@ -1,3 +1,43 @@
+/// Canonical fixed default details for the SkinSync Admin / Authorized
+/// Representative signatory (`FormSignerRole.skinsyncAdmin`).
+///
+/// Automatically linked across all form viewers, context bindings, submission
+/// records, and generated PDFs so forms do not block waiting for manual
+/// platform admin counter-signatures.
+class SkinSyncDefaultAdminSigner {
+  const SkinSyncDefaultAdminSigner._();
+
+  static const String name = 'Yasser Almanaseer';
+  static const String title = 'HIPAA Compliance Officer';
+
+  static String _normalize(String? key) =>
+      (key ?? '').trim().toLowerCase();
+
+  static bool isSignerNameKey(String? key) {
+    final k = _normalize(key);
+    return k == 'skinsync_signer_name' ||
+        k == 'form.skinsync_signer_name' ||
+        k == 'document.skinsync_signer_name';
+  }
+
+  static bool isSignerTitleKey(String? key) {
+    final k = _normalize(key);
+    return k == 'skinsync_signer_title' ||
+        k == 'form.skinsync_signer_title' ||
+        k == 'document.skinsync_signer_title';
+  }
+
+  static bool isSignerDateKey(String? key) {
+    final k = _normalize(key);
+    return k == 'skinsync_signed_date' ||
+        k == 'form.skinsync_signed_date' ||
+        k == 'document.skinsync_signed_date';
+  }
+
+  static bool isFixedDetailKey(String? key) =>
+      isSignerNameKey(key) || isSignerTitleKey(key);
+}
+
 /// Comprehensive context holder for SkinSync Forms Engine
 class FormContextHolder {
   const FormContextHolder({
@@ -19,6 +59,9 @@ class FormContextHolder {
   final Map<String, dynamic> clinicalData;
   final Map<String, dynamic> paymentData;
   final Map<String, dynamic> customData;
+
+  static bool _hasNonEmptyValue(dynamic value) =>
+      value != null && value.toString().trim().isNotEmpty;
 
   /// Resolves any dot-notation key across namespaces (e.g. patient.full_name, doctor.name, clinic.name)
   dynamic resolveValue(String? key) {
@@ -45,10 +88,11 @@ class FormContextHolder {
     } else if (namespace == 'payment') {
       targetMap = paymentData;
     } else if (namespace == 'document' || namespace == 'form') {
-      if (customData.containsKey(remainingParts)) {
+      if (customData.containsKey(remainingParts) &&
+          _hasNonEmptyValue(customData[remainingParts])) {
         return customData[remainingParts];
       }
-      if (customData.containsKey(key)) {
+      if (customData.containsKey(key) && _hasNonEmptyValue(customData[key])) {
         return customData[key];
       }
       if (remainingParts == 'current_date' || remainingParts == 'signed_date') {
@@ -58,13 +102,28 @@ class FormContextHolder {
           appointmentData.containsKey('package_version')) {
         return appointmentData['package_version'];
       }
+      if (SkinSyncDefaultAdminSigner.isSignerNameKey(key)) {
+        return SkinSyncDefaultAdminSigner.name;
+      }
+      if (SkinSyncDefaultAdminSigner.isSignerTitleKey(key)) {
+        return SkinSyncDefaultAdminSigner.title;
+      }
     }
 
-    if (targetMap.containsKey(remainingParts)) {
+    if (targetMap.containsKey(remainingParts) &&
+        _hasNonEmptyValue(targetMap[remainingParts])) {
       return targetMap[remainingParts];
     }
-    if (targetMap.containsKey(key)) {
+    if (targetMap.containsKey(key) && _hasNonEmptyValue(targetMap[key])) {
       return targetMap[key];
+    }
+
+    // Bare-key defaults for SkinSync Admin / Authorized Representative details
+    if (SkinSyncDefaultAdminSigner.isSignerNameKey(key)) {
+      return SkinSyncDefaultAdminSigner.name;
+    }
+    if (SkinSyncDefaultAdminSigner.isSignerTitleKey(key)) {
+      return SkinSyncDefaultAdminSigner.title;
     }
 
     // Alias mapping for common synonymous keys
@@ -138,6 +197,14 @@ class FormContextHolder {
     if (pkgVer != null) {
       result['document.signed_package_version'] = pkgVer.toString();
     }
+    final resolvedAdminName =
+        resolveValue('form.skinsync_signer_name')?.toString() ??
+        SkinSyncDefaultAdminSigner.name;
+    final resolvedAdminTitle =
+        resolveValue('form.skinsync_signer_title')?.toString() ??
+        SkinSyncDefaultAdminSigner.title;
+    result['form.skinsync_signer_name'] = resolvedAdminName;
+    result['form.skinsync_signer_title'] = resolvedAdminTitle;
     return result;
   }
 

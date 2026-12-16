@@ -657,12 +657,28 @@ class MedSpaPdfGenerator {
 
     if (field.type == FormDynamicFieldType.signature) {
       final parsedLabel = _resolve(field.label, formContext);
+      final isAutoAdmin = field.signerRole.isAutoSignedByDefault;
+      final resolvedRawSig = SkinSyncSignatureCodec.hasSignatureValue(val)
+          ? val?.toString()
+          : (isAutoAdmin
+                ? (formContext
+                          .resolveValue('form.skinsync_signer_name')
+                          ?.toString() ??
+                      SkinSyncDefaultAdminSigner.name)
+                : null);
+      final designation = isAutoAdmin
+          ? (formContext
+                    .resolveValue('form.skinsync_signer_title')
+                    ?.toString() ??
+                SkinSyncDefaultAdminSigner.title)
+          : null;
       return _buildSignaturePdfBox(
         title: parsedLabel.isNotEmpty
             ? parsedLabel
             : '${field.signerRole.label} Signature',
         roleSubtitle: field.signerRole.label,
-        rawSignature: val?.toString(),
+        signerDesignation: designation,
+        rawSignature: resolvedRawSig,
         accentColor: field.signerRole == FormSignerRole.patient
             ? _brandGreen
             : _brandPurple,
@@ -834,6 +850,7 @@ class MedSpaPdfGenerator {
   static pw.Widget _buildSignaturePdfBox({
     required String title,
     String? roleSubtitle,
+    String? signerDesignation,
     required String? rawSignature,
     required PdfColor accentColor,
     required String emptyText,
@@ -843,6 +860,7 @@ class MedSpaPdfGenerator {
     final legacyStamp = SkinSyncSignatureCodec.extractLegacyTextStamp(
       rawSignature,
     );
+    final trimmedDesignation = signerDesignation?.trim();
 
     pw.MemoryImage? sigImage;
     if (decodedBytes != null) {
@@ -901,7 +919,19 @@ class MedSpaPdfGenerator {
               ),
               child: pw.Image(sigImage, fit: pw.BoxFit.contain),
             ),
-            pw.SizedBox(height: 4),
+            if (trimmedDesignation != null &&
+                trimmedDesignation.isNotEmpty) ...[
+              pw.SizedBox(height: 4),
+              pw.Text(
+                trimmedDesignation,
+                style: pw.TextStyle(
+                  fontSize: 8.5,
+                  fontWeight: pw.FontWeight.bold,
+                  color: _brandNavy,
+                ),
+              ),
+            ],
+            pw.SizedBox(height: 3),
             pw.Text(
               'Signed Electronically',
               style: pw.TextStyle(
@@ -930,7 +960,19 @@ class MedSpaPdfGenerator {
                 ),
               ),
             ),
-            pw.SizedBox(height: 4),
+            if (trimmedDesignation != null &&
+                trimmedDesignation.isNotEmpty) ...[
+              pw.SizedBox(height: 4),
+              pw.Text(
+                trimmedDesignation,
+                style: pw.TextStyle(
+                  fontSize: 8.5,
+                  fontWeight: pw.FontWeight.bold,
+                  color: _brandNavy,
+                ),
+              ),
+            ],
+            pw.SizedBox(height: 3),
             pw.Text(
               'Signed Electronically',
               style: pw.TextStyle(
@@ -969,11 +1011,27 @@ class MedSpaPdfGenerator {
         if (field.type != FormDynamicFieldType.signature) continue;
         final roleKey = field.signerRole.value;
         final key = field.effectiveFieldKey;
-        final raw =
+        final isAutoAdmin = field.signerRole.isAutoSignedByDefault;
+        final rawCandidate =
             submission.signatures[key] ??
             submission.responses[key]?.toString() ??
             submission.responses[field.id]?.toString() ??
             submission.signatures[roleKey];
+        final raw = SkinSyncSignatureCodec.hasSignatureValue(rawCandidate)
+            ? rawCandidate
+            : (isAutoAdmin
+                  ? (formContext
+                            .resolveValue('form.skinsync_signer_name')
+                            ?.toString() ??
+                        SkinSyncDefaultAdminSigner.name)
+                  : null);
+        final designation = isAutoAdmin
+            ? (submission.signerRecords[roleKey]?.signerCredentials ??
+                  formContext
+                      .resolveValue('form.skinsync_signer_title')
+                      ?.toString() ??
+                  SkinSyncDefaultAdminSigner.title)
+            : submission.signerRecords[roleKey]?.signerCredentials;
         final resolvedLabel = _resolve(field.label, formContext).trim();
         entries.add(
           _PdfSignatureEntry(
@@ -981,6 +1039,7 @@ class MedSpaPdfGenerator {
                 ? resolvedLabel
                 : '${field.signerRole.label} Signature',
             roleLabel: field.signerRole.label,
+            signerDesignation: designation,
             rawSignature: raw,
             accentColor: field.signerRole == FormSignerRole.patient
                 ? _brandGreen
@@ -1020,10 +1079,18 @@ class MedSpaPdfGenerator {
             .where((r) => r.value == extra.key)
             .firstOrNull;
         if (matchedRole == null) continue;
+        final designation = matchedRole.isAutoSignedByDefault
+            ? (submission.signerRecords[matchedRole.value]?.signerCredentials ??
+                  formContext
+                      .resolveValue('form.skinsync_signer_title')
+                      ?.toString() ??
+                  SkinSyncDefaultAdminSigner.title)
+            : submission.signerRecords[matchedRole.value]?.signerCredentials;
         entries.add(
           _PdfSignatureEntry(
             title: '${matchedRole.label} Signature',
             roleLabel: matchedRole.label,
+            signerDesignation: designation,
             rawSignature: extra.value,
             accentColor: matchedRole == FormSignerRole.patient
                 ? _brandGreen
@@ -1049,6 +1116,7 @@ class MedSpaPdfGenerator {
                 child: _buildSignaturePdfBox(
                   title: first.title,
                   roleSubtitle: first.roleLabel,
+                  signerDesignation: first.signerDesignation,
                   rawSignature: first.rawSignature,
                   accentColor: first.accentColor,
                   emptyText: first.emptyText,
@@ -1060,6 +1128,7 @@ class MedSpaPdfGenerator {
                     ? _buildSignaturePdfBox(
                         title: second.title,
                         roleSubtitle: second.roleLabel,
+                        signerDesignation: second.signerDesignation,
                         rawSignature: second.rawSignature,
                         accentColor: second.accentColor,
                         emptyText: second.emptyText,
@@ -1074,6 +1143,30 @@ class MedSpaPdfGenerator {
     return rows;
   }
 
+  static dynamic _resolveFieldPdfValue(
+    FormDynamicFieldModel field,
+    FormSubmissionModel submission,
+    FormContextHolder formContext,
+  ) {
+    final raw =
+        submission.responses[field.effectiveFieldKey] ??
+        submission.responses[field.id];
+    if (raw != null && raw.toString().trim().isNotEmpty) {
+      return raw;
+    }
+    if (field.profileMapping != null && field.profileMapping!.isNotEmpty) {
+      final mapped = formContext.resolveValue(field.profileMapping);
+      if (mapped != null && mapped.toString().trim().isNotEmpty) {
+        return mapped;
+      }
+    }
+    final byKey = formContext.resolveValue(field.effectiveFieldKey);
+    if (byKey != null && byKey.toString().trim().isNotEmpty) {
+      return byKey;
+    }
+    return raw;
+  }
+
   static List<pw.Widget> _buildResponsiveFieldRows(
     List<FormDynamicFieldModel> fields,
     FormSubmissionModel submission,
@@ -1083,22 +1176,16 @@ class MedSpaPdfGenerator {
     var i = 0;
     while (i < fields.length) {
       final current = fields[i];
-      final currentVal =
-          submission.responses[current.effectiveFieldKey] ??
-          submission.responses[current.id] ??
-          (current.profileMapping != null
-              ? formContext.resolveValue(current.profileMapping)
-              : null);
+      final currentVal = _resolveFieldPdfValue(
+        current,
+        submission,
+        formContext,
+      );
       if (current.columnSpan == 2 &&
           i + 1 < fields.length &&
           fields[i + 1].columnSpan == 2) {
         final next = fields[i + 1];
-        final nextVal =
-            submission.responses[next.effectiveFieldKey] ??
-            submission.responses[next.id] ??
-            (next.profileMapping != null
-                ? formContext.resolveValue(next.profileMapping)
-                : null);
+        final nextVal = _resolveFieldPdfValue(next, submission, formContext);
         rows.add(
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -1590,6 +1677,7 @@ class MedSpaPdfGenerator {
 class _PdfSignatureEntry {
   final String title;
   final String roleLabel;
+  final String? signerDesignation;
   final String? rawSignature;
   final PdfColor accentColor;
   final String emptyText;
@@ -1597,6 +1685,7 @@ class _PdfSignatureEntry {
   const _PdfSignatureEntry({
     required this.title,
     required this.roleLabel,
+    this.signerDesignation,
     required this.rawSignature,
     required this.accentColor,
     required this.emptyText,

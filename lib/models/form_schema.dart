@@ -286,6 +286,12 @@ enum FormSignerRole {
   final String label;
   final String shortLabel;
 
+  /// Whether this signer role is automatically pre-signed by the SkinSync
+  /// platform using the fixed authorized representative credentials
+  /// (`Yasser Almanaseer` / `HIPAA Compliance Officer`) and therefore never
+  /// requires manual interactive counter-signing.
+  bool get isAutoSignedByDefault => this == FormSignerRole.skinsyncAdmin;
+
   /// Primary host app audience role that is authorized to capture this signature.
   FormAudienceRole get primaryAudienceRole {
     switch (this) {

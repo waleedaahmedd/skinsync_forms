@@ -301,8 +301,15 @@ class FormSubmissionModel {
 
   /// Signer roles that are still required before the form can be finalized
   /// into a locked legal PDF.
+  ///
+  /// Platform-default auto-signed roles (i.e. [FormSignerRole.skinsyncAdmin],
+  /// pre-signed as Yasser Almanaseer / HIPAA Compliance Officer) are always
+  /// satisfied by default and never block final PDF execution.
   List<FormSignerRole> get pendingSigners => requiredSigners
-      .where((role) => !completedSigners.contains(role))
+      .where(
+        (role) =>
+            !role.isAutoSignedByDefault && !completedSigners.contains(role),
+      )
       .toList();
 
   /// True when all required signers have completed signing (or no additional

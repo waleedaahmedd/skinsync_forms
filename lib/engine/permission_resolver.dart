@@ -1,3 +1,4 @@
+import '../models/form_context.dart';
 import '../models/form_schema.dart';
 
 class FormsPermissionResolver {
@@ -22,10 +23,12 @@ class FormsPermissionResolver {
   /// Multi-party signing rules enforced:
   /// 1. Signature fields are strictly locked to their designated [FormSignerRole]
   ///    and become permanently read-only once that signer role has signed.
-  /// 2. When [lockSignerFieldsAfterSign] is `true` and an earlier signer (e.g.
-  ///    Patient) has already signed, fields that were editable by that prior
-  ///    signer become read-only for subsequent co-signers so attested answers
-  ///    cannot be altered post-signature.
+  ///    Auto-signed platform representative fields (`skinsync_admin`) and their
+  ///    fixed representative name/title bindings are always locked read-only.
+  /// 2. When [lockSignerFieldsAfterSign] is `true` and an earlier human signer
+  ///    (e.g. Patient) has already signed, fields that were editable by that
+  ///    prior signer become read-only for subsequent co-signers so attested
+  ///    answers cannot be altered post-signature.
   static bool canEditField(
     FormDynamicFieldModel field,
     FormAudienceRole role,
@@ -38,10 +41,18 @@ class FormsPermissionResolver {
     if (field.bindingMode == FormBindingMode.readOnly) return false;
 
     if (field.type == FormDynamicFieldType.signature) {
+      if (field.signerRole.isAutoSignedByDefault) {
+        return false;
+      }
       if (completedSigners.contains(field.signerRole)) {
         return false;
       }
       return field.signerRole.matchesAudienceRole(role);
+    }
+
+    if (SkinSyncDefaultAdminSigner.isFixedDetailKey(field.effectiveFieldKey) ||
+        SkinSyncDefaultAdminSigner.isFixedDetailKey(field.profileMapping)) {
+      return false;
     }
 
     if (!field.rolePermissions.isEditableFor(role)) {
@@ -50,6 +61,11 @@ class FormsPermissionResolver {
 
     if (lockSignerFieldsAfterSign && completedSigners.isNotEmpty) {
       for (final signedRole in completedSigners) {
+        if (signedRole.isAutoSignedByDefault) {
+          // Fixed auto-signed platform representative never freezes fields
+          // owned by human signers (Clinic, Patient, Provider).
+          continue;
+        }
         if (signedRole.matchesAudienceRole(role)) {
           // If this audience already signed, their own answers are frozen.
           return false;
@@ -93,6 +109,9 @@ class FormsPermissionResolver {
     FormAudienceRole role,
   ) {
     if (field.type == FormDynamicFieldType.signature) {
+      if (field.signerRole.isAutoSignedByDefault) {
+        return false;
+      }
       return field.isRequired && field.signerRole.matchesAudienceRole(role);
     }
     return field.isRequired || field.rolePermissions.isRequiredFor(role);

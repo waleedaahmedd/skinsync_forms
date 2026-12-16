@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:skinsync_ui_kit/skinsync_ui_kit.dart';
 import 'package:syncfusion_flutter_signaturepad/signaturepad.dart';
 
+import '../models/form_context.dart';
 import '../models/form_schema.dart';
 import 'form_ui_tokens.dart';
 
@@ -21,9 +22,16 @@ class SkinSyncSignatureCodec {
 
   static const String pngDataUriPrefix = 'data:image/png;base64,';
 
-  /// Default SkinSync Super Admin authorized signatory name used to auto-fill
-  /// `FormSignerRole.skinsyncAdmin` signature fields during admin review.
-  static const String defaultAdminSignatureName = 'Yasser Almanaseer';
+  /// Default SkinSync Admin / Authorized Representative signatory name
+  /// automatically linked to all `FormSignerRole.skinsyncAdmin` signature
+  /// fields across every form viewer and PDF.
+  static const String defaultAdminSignatureName =
+      SkinSyncDefaultAdminSigner.name;
+
+  /// Default SkinSync Admin / Authorized Representative designation shown
+  /// beneath the auto-filled signature in form viewers and generated PDFs.
+  static const String defaultAdminSignatureTitle =
+      SkinSyncDefaultAdminSigner.title;
 
   /// Encodes raw PNG bytes into a JSON-safe data URI string.
   static String encodePngBytes(Uint8List bytes) {
@@ -475,6 +483,7 @@ class SkinSyncSignaturePadField extends StatelessWidget {
   final bool isReadOnly;
   final String? errorText;
   final InputDecoration? decoration;
+  final String? signerDesignation;
 
   const SkinSyncSignaturePadField({
     super.key,
@@ -484,10 +493,14 @@ class SkinSyncSignaturePadField extends StatelessWidget {
     required this.isReadOnly,
     this.errorText,
     this.decoration,
+    this.signerDesignation,
   });
 
+  bool get _isEffectivelyReadOnly =>
+      isReadOnly || field.signerRole.isAutoSignedByDefault;
+
   Future<void> _openCaptureSheet(BuildContext context) async {
-    if (isReadOnly) return;
+    if (_isEffectivelyReadOnly) return;
     final captured = await SkinSyncSignatureCaptureSheet.show(
       context,
       title: field.label,
@@ -501,10 +514,15 @@ class SkinSyncSignaturePadField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rawStr = value?.toString().trim() ?? '';
+    final isAutoAdmin = field.signerRole.isAutoSignedByDefault;
+    final rawCandidate = value?.toString().trim() ?? '';
+    final rawStr = (rawCandidate.isEmpty && isAutoAdmin)
+        ? SkinSyncSignatureCodec.defaultAdminSignatureName
+        : rawCandidate;
     final signatureBytes = SkinSyncSignatureCodec.decodeBytes(rawStr);
     final legacyStamp = SkinSyncSignatureCodec.extractLegacyTextStamp(rawStr);
     final hasSigned = signatureBytes != null || legacyStamp != null;
+    final effectiveReadOnly = _isEffectivelyReadOnly;
 
     final effectiveDecoration =
         decoration ??
@@ -514,7 +532,9 @@ class SkinSyncSignaturePadField extends StatelessWidget {
           helperMaxLines: 3,
           errorText: errorText,
           filled: true,
-          fillColor: isReadOnly ? CustomColors.offWhite : CustomColors.white,
+          fillColor: effectiveReadOnly
+              ? CustomColors.offWhite
+              : CustomColors.white,
           contentPadding: const EdgeInsets.all(14),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
@@ -534,7 +554,7 @@ class SkinSyncSignaturePadField extends StatelessWidget {
           Material(
             color: Colors.transparent,
             child: InkWell(
-              onTap: isReadOnly ? null : () => _openCaptureSheet(context),
+              onTap: effectiveReadOnly ? null : () => _openCaptureSheet(context),
               borderRadius: BorderRadius.circular(10),
               child: Container(
                 width: double.infinity,
@@ -556,7 +576,7 @@ class SkinSyncSignaturePadField extends StatelessWidget {
               ),
             ),
           ),
-          if (!isReadOnly) ...<Widget>[
+          if (!effectiveReadOnly) ...<Widget>[
             const SizedBox(height: 10),
             Row(
               children: <Widget>[
@@ -612,6 +632,14 @@ class SkinSyncSignaturePadField extends StatelessWidget {
   }
 
   Widget _buildSignedPreview(Uint8List? signatureBytes, String? legacyStamp) {
+    final isAutoAdmin = field.signerRole.isAutoSignedByDefault;
+    final effectiveDesignation =
+        (signerDesignation != null && signerDesignation!.trim().isNotEmpty)
+        ? signerDesignation!.trim()
+        : (isAutoAdmin
+              ? SkinSyncSignatureCodec.defaultAdminSignatureTitle
+              : null);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -625,7 +653,9 @@ class SkinSyncSignaturePadField extends StatelessWidget {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                'Signed • ${field.signerRole.label}',
+                isAutoAdmin
+                    ? 'Pre-Signed • ${field.signerRole.label}'
+                    : 'Signed • ${field.signerRole.label}',
                 style: SkinSyncFormUi.textStyle(
                   size: 12,
                   weight: FontWeight.w600,
@@ -634,7 +664,9 @@ class SkinSyncSignaturePadField extends StatelessWidget {
               ),
             ),
             SkinSyncFormUi.badge(
-              label: signatureBytes != null ? 'Handwritten' : 'Verified',
+              label: signatureBytes != null
+                  ? 'Handwritten'
+                  : (isAutoAdmin ? 'Auto-Signed' : 'Verified'),
               background: CustomColors.white,
               foreground: CustomColors.green,
               borderColor: CustomColors.green.withValues(alpha: 0.35),
@@ -644,7 +676,6 @@ class SkinSyncSignaturePadField extends StatelessWidget {
         const SizedBox(height: 8),
         if (signatureBytes != null)
           Container(
-            height: 104,
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
@@ -654,10 +685,36 @@ class SkinSyncSignaturePadField extends StatelessWidget {
                 color: CustomColors.green.withValues(alpha: 0.25),
               ),
             ),
-            child: Image.memory(
-              signatureBytes,
-              fit: BoxFit.contain,
-              gaplessPlayback: true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                SizedBox(
+                  height: 104,
+                  width: double.infinity,
+                  child: Image.memory(
+                    signatureBytes,
+                    fit: BoxFit.contain,
+                    gaplessPlayback: true,
+                  ),
+                ),
+                if (effectiveDesignation != null) ...<Widget>[
+                  const SizedBox(height: 6),
+                  Divider(
+                    height: 1,
+                    color: CustomColors.divider.withValues(alpha: 0.8),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    effectiveDesignation,
+                    style: SkinSyncFormUi.textStyle(
+                      size: 12,
+                      weight: FontWeight.w600,
+                      color: CustomColors.grey,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ],
             ),
           )
         else if (legacyStamp != null)
@@ -693,6 +750,18 @@ class SkinSyncSignaturePadField extends StatelessWidget {
                   height: 1,
                   color: CustomColors.divider.withValues(alpha: 0.8),
                 ),
+                if (effectiveDesignation != null) ...<Widget>[
+                  const SizedBox(height: 6),
+                  Text(
+                    effectiveDesignation,
+                    style: SkinSyncFormUi.textStyle(
+                      size: 12,
+                      weight: FontWeight.w600,
+                      color: CustomColors.grey,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
               ],
             ),
           ),

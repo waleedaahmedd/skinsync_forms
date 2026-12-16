@@ -159,6 +159,7 @@ class FormWidgetRendererDispatcher {
           onChanged,
           effectiveReadOnly,
           errorText,
+          formContext: formContext,
         );
       case FormDynamicFieldType.fileUpload:
         return _buildPhotoUploadWidget(
@@ -1107,8 +1108,13 @@ class FormWidgetRendererDispatcher {
     dynamic value,
     ValueChanged<dynamic> onChanged,
     bool isReadOnly,
-    String? errorText,
-  ) {
+    String? errorText, {
+    FormContextHolder? formContext,
+  }) {
+    final signerDesignation = field.signerRole.isAutoSignedByDefault
+        ? (formContext?.resolveValue('form.skinsync_signer_title')?.toString() ??
+              SkinSyncSignatureCodec.defaultAdminSignatureTitle)
+        : null;
     return Padding(
       padding: EdgeInsets.only(bottom: context.h(16)),
       child: SkinSyncSignaturePadField(
@@ -1117,6 +1123,7 @@ class FormWidgetRendererDispatcher {
         onChanged: onChanged,
         isReadOnly: isReadOnly,
         errorText: errorText,
+        signerDesignation: signerDesignation,
         decoration: _inputDecoration(context, field, isReadOnly, errorText),
       ),
     );
