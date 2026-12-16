@@ -164,7 +164,7 @@ class SkinSyncFormInspector extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: _labeledField(
-                label: 'Global SKU',
+                label: 'Form Identifier',
                 child: TextFormField(
                   initialValue: form.globalSku ?? '',
                   style: SkinSyncFormUi.textStyle(size: 12.5),
