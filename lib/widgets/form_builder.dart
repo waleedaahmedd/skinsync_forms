@@ -4,6 +4,7 @@ import 'package:skinsync_ui_kit/skinsync_ui_kit.dart';
 import '../catalog/form_widget_catalog.dart';
 import '../engine/form_contract_validator.dart';
 import '../models/form_context.dart';
+import '../models/form_delivery_policy.dart';
 import '../models/form_schema.dart';
 import '../models/form_submission.dart';
 import 'form_builder_inspector.dart';
@@ -34,6 +35,8 @@ class FormBuilderConfig {
     this.onBack,
     this.onPickJsonFile,
     this.onLoadVersionHistory,
+    this.customTriggers = const <FormTriggerDefinition>[],
+    this.onCreateCustomTrigger,
     this.onDownloadPdf,
     this.onSharePdf,
     this.previewContext,
@@ -47,6 +50,10 @@ class FormBuilderConfig {
     VoidCallback? onBack,
     Future<String?> Function()? onPickJsonFile,
     Future<List<FormVersionHistoryEntry>> Function()? onLoadVersionHistory,
+    List<FormTriggerDefinition> customTriggers =
+        const <FormTriggerDefinition>[],
+    Future<FormTriggerDefinition?> Function(FormTriggerDefinition draft)?
+        onCreateCustomTrigger,
     ValueChanged<Uint8List>? onDownloadPdf,
     ValueChanged<Uint8List>? onSharePdf,
     FormContextHolder? previewContext,
@@ -61,6 +68,8 @@ class FormBuilderConfig {
       onBack: onBack,
       onPickJsonFile: onPickJsonFile,
       onLoadVersionHistory: onLoadVersionHistory,
+      customTriggers: customTriggers,
+      onCreateCustomTrigger: onCreateCustomTrigger,
       onDownloadPdf: onDownloadPdf,
       onSharePdf: onSharePdf,
       previewContext: previewContext,
@@ -75,6 +84,10 @@ class FormBuilderConfig {
     VoidCallback? onBack,
     Future<String?> Function()? onPickJsonFile,
     Future<List<FormVersionHistoryEntry>> Function()? onLoadVersionHistory,
+    List<FormTriggerDefinition> customTriggers =
+        const <FormTriggerDefinition>[],
+    Future<FormTriggerDefinition?> Function(FormTriggerDefinition draft)?
+        onCreateCustomTrigger,
     ValueChanged<Uint8List>? onDownloadPdf,
     ValueChanged<Uint8List>? onSharePdf,
     FormContextHolder? previewContext,
@@ -91,6 +104,8 @@ class FormBuilderConfig {
       onBack: onBack,
       onPickJsonFile: onPickJsonFile,
       onLoadVersionHistory: onLoadVersionHistory,
+      customTriggers: customTriggers,
+      onCreateCustomTrigger: onCreateCustomTrigger,
       onDownloadPdf: onDownloadPdf,
       onSharePdf: onSharePdf,
       previewContext: previewContext,
@@ -115,6 +130,14 @@ class FormBuilderConfig {
 
   /// Optional host callback loading persistent server version history snapshots.
   final Future<List<FormVersionHistoryEntry>> Function()? onLoadVersionHistory;
+
+  /// Persisted custom runtime trigger definitions loaded by the host portal.
+  final List<FormTriggerDefinition> customTriggers;
+
+  /// Optional host callback creating & persisting a new custom runtime trigger.
+  final Future<FormTriggerDefinition?> Function(FormTriggerDefinition draft)?
+      onCreateCustomTrigger;
+
   final ValueChanged<Uint8List>? onDownloadPdf;
   final ValueChanged<Uint8List>? onSharePdf;
   final FormContextHolder? previewContext;
@@ -956,6 +979,8 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
                 selectedField: _selectedField,
                 allFields: _allFields,
                 allowGlobalSku: widget.config.allowGlobalSku,
+                customTriggers: widget.config.customTriggers,
+                onCreateCustomTrigger: widget.config.onCreateCustomTrigger,
                 onUpdateForm: (updated) {
                   _syncMetadataControllers(updated);
                   _mutateForm(updated, recordUndo: false);

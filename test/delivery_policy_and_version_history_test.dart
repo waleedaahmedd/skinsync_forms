@@ -80,6 +80,55 @@ void main() {
         FormSigningScope.patientGlobal,
       );
     });
+
+    test('supports custom trigger keys, FormTargetApp, and slug generation', () {
+      expect(
+        FormTriggerDefinition.slugifyKey(
+          FormTargetApp.patientApp,
+          'Before Membership Checkout',
+        ),
+        'patient_before_membership_checkout',
+      );
+      expect(
+        FormTriggerDefinition.isValidTriggerKey(
+          'patient_before_membership_checkout',
+        ),
+        isTrue,
+      );
+      expect(FormTriggerDefinition.isValidTriggerKey('Bad Key!'), isFalse);
+
+      const customTrigger = FormTriggerDefinition(
+        triggerKey: 'clinic_before_payout_setup',
+        label: 'Before Payout Setup',
+        description: 'Prompted before Stripe Connect onboarding.',
+        targetApp: FormTargetApp.clinicPortal,
+        defaultScope: FormSigningScope.perClinic,
+        defaultFrequency: FormSigningFrequency.oncePerVersion,
+      );
+
+      final policy = FormDeliveryPolicy.recommendedForTriggerDefinition(
+        customTrigger,
+      );
+      expect(policy.effectiveTriggerKey, 'clinic_before_payout_setup');
+      expect(policy.effectiveTargetApp, FormTargetApp.clinicPortal);
+      expect(policy.isCustomTrigger, isTrue);
+      expect(policy.isAutomaticTrigger, isTrue);
+
+      final json = policy.toJson();
+      expect(json['target_app'], 'clinic_portal');
+      expect(json['trigger_point'], 'clinic_before_payout_setup');
+
+      final restored = FormDeliveryPolicy.fromJson(json);
+      expect(restored.effectiveTriggerKey, 'clinic_before_payout_setup');
+      expect(restored.effectiveTargetApp, FormTargetApp.clinicPortal);
+      expect(restored.isCustomTrigger, isTrue);
+      expect(
+        restored.displayTriggerLabel(const <FormTriggerDefinition>[
+          customTrigger,
+        ]),
+        'Before Payout Setup',
+      );
+    });
   });
 
   group('FormVersionDiffSummary', () {

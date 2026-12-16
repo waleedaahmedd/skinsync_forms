@@ -1,3 +1,79 @@
+/// Target SkinSync client application where a form is surfaced at runtime.
+enum FormTargetApp {
+  patientApp(
+    'patient_app',
+    'Patient App',
+    'Patient',
+    'patient_',
+    'SkinSync AI mobile app for patients',
+  ),
+  clinicPortal(
+    'clinic_portal',
+    'Clinic Portal',
+    'Clinic',
+    'clinic_',
+    'SkinSync Clinic Operations web portal',
+  ),
+  providerApp(
+    'provider_app',
+    'Provider App',
+    'Provider',
+    'provider_',
+    'SkinSync Provider mobile app for practitioners',
+  ),
+  adminPortal(
+    'admin_portal',
+    'Admin Portal',
+    'Admin',
+    'admin_',
+    'SkinSync Super-Admin & Operations portal',
+  );
+
+  const FormTargetApp(
+    this.value,
+    this.label,
+    this.shortLabel,
+    this.keyPrefix,
+    this.description,
+  );
+
+  final String value;
+  final String label;
+  final String shortLabel;
+  final String keyPrefix;
+  final String description;
+
+  static FormTargetApp? tryFromString(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final normalized = raw.trim().toLowerCase().replaceAll('-', '_');
+    for (final item in FormTargetApp.values) {
+      if (item.value == normalized ||
+          item.name.toLowerCase() == normalized ||
+          item.shortLabel.toLowerCase() == normalized) {
+        return item;
+      }
+    }
+    if (normalized == 'patient' || normalized == 'skinsync_ai') {
+      return FormTargetApp.patientApp;
+    }
+    if (normalized == 'clinic' || normalized == 'skinsync_clinic_portal') {
+      return FormTargetApp.clinicPortal;
+    }
+    if (normalized == 'provider' ||
+        normalized == 'practitioner' ||
+        normalized == 'skinsync_clinic') {
+      return FormTargetApp.providerApp;
+    }
+    if (normalized == 'admin' || normalized == 'skinsync_admin') {
+      return FormTargetApp.adminPortal;
+    }
+    return null;
+  }
+
+  static FormTargetApp fromString(String? raw) =>
+      tryFromString(raw) ?? FormTargetApp.patientApp;
+}
+
 /// Explicit runtime workflow trigger points across the SkinSync ecosystem.
 ///
 /// Controls *where* a form is automatically surfaced by backend trigger gates
@@ -10,6 +86,7 @@ enum FormTriggerPoint {
     'Manual',
     'Opened only when explicitly linked to a treatment session or assigned to a clinic.',
     'Assigned / Linked',
+    FormTargetApp.patientApp,
   ),
   patientSignupOnboarding(
     'patient_signup_onboarding',
@@ -17,6 +94,7 @@ enum FormTriggerPoint {
     'Patient Signup',
     'Triggered when a new patient completes registration or first app onboarding.',
     'Patient App',
+    FormTargetApp.patientApp,
   ),
   patientPreFaceScan(
     'patient_pre_face_scan',
@@ -24,6 +102,7 @@ enum FormTriggerPoint {
     'Pre-Face Scan',
     'Triggered immediately before opening the facial scan camera (e.g., BIPA / biometric consent).',
     'Patient App',
+    FormTargetApp.patientApp,
   ),
   patientPreAiSimulation(
     'patient_pre_ai_simulation',
@@ -31,6 +110,7 @@ enum FormTriggerPoint {
     'Pre-AI Simulation',
     'Triggered before generating or viewing AI facial treatment simulations.',
     'Patient App',
+    FormTargetApp.patientApp,
   ),
   patientPreBooking(
     'patient_pre_booking',
@@ -38,6 +118,7 @@ enum FormTriggerPoint {
     'Pre-Booking',
     'Triggered during appointment checkout / booking confirmation.',
     'Patient App',
+    FormTargetApp.patientApp,
   ),
   appointmentPreVisit(
     'appointment_pre_visit',
@@ -45,6 +126,7 @@ enum FormTriggerPoint {
     'Pre-Visit',
     'Triggered before an appointment begins (patient intake, medical history, pre-visit consents).',
     'Patient & Clinic',
+    FormTargetApp.patientApp,
   ),
   appointmentInSession(
     'appointment_in_session',
@@ -52,6 +134,7 @@ enum FormTriggerPoint {
     'In-Session',
     'Triggered while a provider or clinic staff conducts the live treatment session.',
     'Provider & Clinic',
+    FormTargetApp.providerApp,
   ),
   appointmentPostTreatment(
     'appointment_post_treatment',
@@ -59,6 +142,7 @@ enum FormTriggerPoint {
     'Post-Treatment',
     'Triggered after session completion (aftercare instructions, post-visit acknowledgments).',
     'Patient & Clinic',
+    FormTargetApp.patientApp,
   ),
   clinicOnboardingCompliance(
     'clinic_onboarding_compliance',
@@ -66,6 +150,7 @@ enum FormTriggerPoint {
     'Clinic Onboarding',
     'Triggered during Clinic Portal onboarding (e.g., Master BAA, commercial agreements).',
     'Clinic Portal',
+    FormTargetApp.clinicPortal,
   ),
   providerOnboarding(
     'provider_onboarding',
@@ -73,6 +158,23 @@ enum FormTriggerPoint {
     'Provider Onboarding',
     'Triggered when an independent or clinic practitioner completes onboarding.',
     'Provider App',
+    FormTargetApp.providerApp,
+  ),
+  adminClinicApproval(
+    'admin_clinic_approval',
+    'Clinic Verification & Approval',
+    'Clinic Approval',
+    'Triggered inside Admin Portal when verifying or approving a clinic for activation.',
+    'Admin Portal',
+    FormTargetApp.adminPortal,
+  ),
+  adminInternalAudit(
+    'admin_internal_audit',
+    'Internal Compliance Audit',
+    'Internal Audit',
+    'Triggered inside Admin Portal during internal governance or compliance reviews.',
+    'Admin Portal',
+    FormTargetApp.adminPortal,
   );
 
   const FormTriggerPoint(
@@ -81,6 +183,7 @@ enum FormTriggerPoint {
     this.shortLabel,
     this.description,
     this.targetSurface,
+    this.defaultApp,
   );
 
   final String value;
@@ -88,6 +191,7 @@ enum FormTriggerPoint {
   final String shortLabel;
   final String description;
   final String targetSurface;
+  final FormTargetApp defaultApp;
 
   bool get isAutomaticTrigger => this != FormTriggerPoint.manualOnly;
 
@@ -230,14 +334,231 @@ enum FormResignReason {
   }
 }
 
+/// Dynamic trigger point registry entry (both built-in system triggers and
+/// admin/clinic-created custom triggers persisted in `form_trigger_definitions`).
+class FormTriggerDefinition {
+  const FormTriggerDefinition({
+    this.id,
+    required this.triggerKey,
+    required this.label,
+    this.description = '',
+    required this.targetApp,
+    this.isSystem = false,
+    this.defaultScope = FormSigningScope.perAppointment,
+    this.defaultFrequency = FormSigningFrequency.oncePerVersion,
+    this.isBlocking = true,
+    this.clinicId,
+  });
+
+  final int? id;
+  final String triggerKey;
+  final String label;
+  final String description;
+  final FormTargetApp targetApp;
+  final bool isSystem;
+  final FormSigningScope defaultScope;
+  final FormSigningFrequency defaultFrequency;
+  final bool isBlocking;
+  final int? clinicId;
+
+  bool get isAutomaticTrigger => triggerKey != FormTriggerPoint.manualOnly.value;
+
+  static final RegExp _validKeyPattern = RegExp(r'^[a-z][a-z0-9_]{2,63}$');
+
+  static bool isValidTriggerKey(String raw) =>
+      _validKeyPattern.hasMatch(raw.trim().toLowerCase());
+
+  /// Generates a clean snake_case trigger key prefixed for [app].
+  static String slugifyKey(FormTargetApp app, String label) {
+    final normalized = label
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'_+'), '_')
+        .replaceAll(RegExp(r'^_|_$'), '');
+    if (normalized.isEmpty) return '';
+    final prefixed = normalized.startsWith(app.keyPrefix)
+        ? normalized
+        : '${app.keyPrefix}$normalized';
+    return prefixed.length > 64 ? prefixed.substring(0, 64) : prefixed;
+  }
+
+  /// Humanizes an arbitrary snake_case key (e.g. `patient_pre_checkout` → `Patient Pre Checkout`).
+  static String humanizeKey(String key) {
+    final parts = key
+        .trim()
+        .split('_')
+        .where((p) => p.isNotEmpty)
+        .map((p) => '${p[0].toUpperCase()}${p.substring(1)}')
+        .toList();
+    return parts.isEmpty ? key : parts.join(' ');
+  }
+
+  factory FormTriggerDefinition.fromJson(Map<String, dynamic> json) {
+    final key = (json['trigger_key'] ?? json['triggerKey'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    final rawApp =
+        json['target_app']?.toString() ?? json['targetApp']?.toString();
+    final app =
+        FormTargetApp.tryFromString(rawApp) ??
+        FormDeliveryPolicy.inferTargetApp(key);
+
+    return FormTriggerDefinition(
+      id: (json['id'] as num?)?.toInt(),
+      triggerKey: key,
+      label: (json['label']?.toString().trim().isNotEmpty ?? false)
+          ? json['label'].toString().trim()
+          : humanizeKey(key),
+      description: json['description']?.toString().trim() ?? '',
+      targetApp: app,
+      isSystem: json['is_system'] as bool? ?? json['isSystem'] as bool? ?? false,
+      defaultScope: FormSigningScope.fromString(
+        json['default_scope']?.toString() ?? json['defaultScope']?.toString(),
+      ),
+      defaultFrequency: FormSigningFrequency.fromString(
+        json['default_frequency']?.toString() ??
+            json['defaultFrequency']?.toString(),
+      ),
+      isBlocking:
+          json['is_blocking'] as bool? ?? json['isBlocking'] as bool? ?? true,
+      clinicId: (json['clinic_id'] as num?)?.toInt() ??
+          (json['clinicId'] as num?)?.toInt(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    if (id != null) 'id': id,
+    'trigger_key': triggerKey.trim().toLowerCase(),
+    'label': label.trim(),
+    if (description.trim().isNotEmpty) 'description': description.trim(),
+    'target_app': targetApp.value,
+    'default_scope': defaultScope.value,
+    'default_frequency': defaultFrequency.value,
+    'is_blocking': isBlocking,
+  };
+
+  /// Built-in triggers organized per SkinSync app surface.
+  static List<FormTriggerDefinition> builtInForApp(
+    FormTargetApp app, {
+    bool allowPlatformTriggers = true,
+  }) {
+    final manual = FormTriggerDefinition(
+      triggerKey: FormTriggerPoint.manualOnly.value,
+      label: FormTriggerPoint.manualOnly.label,
+      description: FormTriggerPoint.manualOnly.description,
+      targetApp: app,
+      isSystem: true,
+      defaultScope: FormSigningScope.perAppointment,
+      defaultFrequency: FormSigningFrequency.everyOccurrence,
+      isBlocking: true,
+    );
+
+    switch (app) {
+      case FormTargetApp.patientApp:
+        return <FormTriggerDefinition>[
+          manual,
+          if (allowPlatformTriggers) ...<FormTriggerDefinition>[
+            _fromEnum(FormTriggerPoint.patientSignupOnboarding, app),
+            _fromEnum(FormTriggerPoint.patientPreFaceScan, app),
+            _fromEnum(FormTriggerPoint.patientPreAiSimulation, app),
+          ],
+          _fromEnum(FormTriggerPoint.patientPreBooking, app),
+          _fromEnum(FormTriggerPoint.appointmentPreVisit, app),
+          _fromEnum(FormTriggerPoint.appointmentPostTreatment, app),
+        ];
+      case FormTargetApp.clinicPortal:
+        return <FormTriggerDefinition>[
+          manual,
+          if (allowPlatformTriggers)
+            _fromEnum(FormTriggerPoint.clinicOnboardingCompliance, app),
+          _fromEnum(FormTriggerPoint.appointmentPreVisit, app),
+          _fromEnum(FormTriggerPoint.appointmentInSession, app),
+          _fromEnum(FormTriggerPoint.appointmentPostTreatment, app),
+        ];
+      case FormTargetApp.providerApp:
+        return <FormTriggerDefinition>[
+          manual,
+          _fromEnum(FormTriggerPoint.providerOnboarding, app),
+          _fromEnum(FormTriggerPoint.appointmentInSession, app),
+          _fromEnum(FormTriggerPoint.appointmentPostTreatment, app),
+        ];
+      case FormTargetApp.adminPortal:
+        return <FormTriggerDefinition>[
+          manual,
+          _fromEnum(FormTriggerPoint.adminClinicApproval, app),
+          _fromEnum(FormTriggerPoint.adminInternalAudit, app),
+        ];
+    }
+  }
+
+  static FormTriggerDefinition _fromEnum(
+    FormTriggerPoint tp,
+    FormTargetApp app,
+  ) {
+    final rec = FormDeliveryPolicy.recommendedForTrigger(tp);
+    return FormTriggerDefinition(
+      triggerKey: tp.value,
+      label: tp.label,
+      description: tp.description,
+      targetApp: app,
+      isSystem: true,
+      defaultScope: rec.scope,
+      defaultFrequency: rec.frequency,
+      isBlocking: rec.isBlocking,
+    );
+  }
+
+  /// Merges built-in triggers for [app] with any persisted [customTriggers]
+  /// targeting [app], deduplicated by `triggerKey`.
+  static List<FormTriggerDefinition> forApp(
+    FormTargetApp app, {
+    List<FormTriggerDefinition> customTriggers =
+        const <FormTriggerDefinition>[],
+    bool allowPlatformTriggers = true,
+  }) {
+    final result = <FormTriggerDefinition>[];
+    final seen = <String>{};
+    for (final builtIn in builtInForApp(
+      app,
+      allowPlatformTriggers: allowPlatformTriggers,
+    )) {
+      if (seen.add(builtIn.triggerKey)) {
+        result.add(builtIn);
+      }
+    }
+    for (final custom in customTriggers) {
+      if (custom.targetApp == app && seen.add(custom.triggerKey)) {
+        result.add(custom);
+      }
+    }
+    return result;
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is FormTriggerDefinition &&
+        other.triggerKey == triggerKey &&
+        other.targetApp == targetApp &&
+        other.label == label;
+  }
+
+  @override
+  int get hashCode => Object.hash(triggerKey, targetApp, label);
+}
+
 /// Unified Delivery, Trigger & Re-Sign Policy attached to a Form Definition.
 ///
 /// Decouples *organization* (Primary Category + Subcategory) from *runtime
-/// routing* ([triggerPoint]) and *re-signing rules* ([scope], [frequency],
-/// [validForDays], [resignOnVersionBump], [isBlocking]).
+/// routing* ([targetApp] + [effectiveTriggerKey]) and *re-signing rules*
+/// ([scope], [frequency], [validForDays], [resignOnVersionBump], [isBlocking]).
 class FormDeliveryPolicy {
   const FormDeliveryPolicy({
     this.triggerPoint = FormTriggerPoint.manualOnly,
+    this.customTriggerKey,
+    this.targetApp,
     this.scope = FormSigningScope.perAppointment,
     this.frequency = FormSigningFrequency.everyOccurrence,
     this.validForDays,
@@ -245,21 +566,41 @@ class FormDeliveryPolicy {
     this.isBlocking = true,
   });
 
-  factory FormDeliveryPolicy.recommendedForTrigger(FormTriggerPoint trigger) {
+  /// Infers the most natural [FormTargetApp] from a trigger key string when
+  /// `target_app` was not explicitly stored on legacy forms.
+  static FormTargetApp inferTargetApp(String rawTriggerKey) {
+    final key = rawTriggerKey.trim().toLowerCase();
+    final matched = FormTriggerPoint.tryFromString(key);
+    if (matched != null) return matched.defaultApp;
+    if (key.startsWith('clinic_')) return FormTargetApp.clinicPortal;
+    if (key.startsWith('provider_') || key.startsWith('practitioner_')) {
+      return FormTargetApp.providerApp;
+    }
+    if (key.startsWith('admin_')) return FormTargetApp.adminPortal;
+    return FormTargetApp.patientApp;
+  }
+
+  factory FormDeliveryPolicy.recommendedForTrigger(
+    FormTriggerPoint trigger, {
+    FormTargetApp? targetApp,
+  }) {
+    final app = targetApp ?? trigger.defaultApp;
     switch (trigger) {
       case FormTriggerPoint.patientSignupOnboarding:
       case FormTriggerPoint.patientPreFaceScan:
       case FormTriggerPoint.patientPreAiSimulation:
         return FormDeliveryPolicy(
           triggerPoint: trigger,
+          targetApp: app,
           scope: FormSigningScope.patientGlobal,
           frequency: FormSigningFrequency.oncePerVersion,
           resignOnVersionBump: true,
           isBlocking: true,
         );
       case FormTriggerPoint.patientPreBooking:
-        return const FormDeliveryPolicy(
+        return FormDeliveryPolicy(
           triggerPoint: FormTriggerPoint.patientPreBooking,
+          targetApp: app,
           scope: FormSigningScope.patientPerClinic,
           frequency: FormSigningFrequency.oncePerVersion,
           resignOnVersionBump: true,
@@ -270,35 +611,81 @@ class FormDeliveryPolicy {
       case FormTriggerPoint.appointmentPostTreatment:
         return FormDeliveryPolicy(
           triggerPoint: trigger,
+          targetApp: app,
           scope: FormSigningScope.perAppointment,
           frequency: FormSigningFrequency.everyOccurrence,
           resignOnVersionBump: true,
           isBlocking: trigger != FormTriggerPoint.appointmentPostTreatment,
         );
       case FormTriggerPoint.clinicOnboardingCompliance:
-        return const FormDeliveryPolicy(
+        return FormDeliveryPolicy(
           triggerPoint: FormTriggerPoint.clinicOnboardingCompliance,
+          targetApp: app,
           scope: FormSigningScope.perClinic,
           frequency: FormSigningFrequency.oncePerVersion,
           resignOnVersionBump: true,
           isBlocking: true,
         );
       case FormTriggerPoint.providerOnboarding:
-        return const FormDeliveryPolicy(
+        return FormDeliveryPolicy(
           triggerPoint: FormTriggerPoint.providerOnboarding,
+          targetApp: app,
           scope: FormSigningScope.perProvider,
           frequency: FormSigningFrequency.oncePerVersion,
           resignOnVersionBump: true,
           isBlocking: true,
         );
+      case FormTriggerPoint.adminClinicApproval:
+      case FormTriggerPoint.adminInternalAudit:
+        return FormDeliveryPolicy(
+          triggerPoint: trigger,
+          targetApp: app,
+          scope: FormSigningScope.perClinic,
+          frequency: FormSigningFrequency.oncePerVersion,
+          resignOnVersionBump: true,
+          isBlocking: true,
+        );
       case FormTriggerPoint.manualOnly:
-        return const FormDeliveryPolicy();
+        return FormDeliveryPolicy(targetApp: app);
     }
   }
 
+  factory FormDeliveryPolicy.recommendedForTriggerDefinition(
+    FormTriggerDefinition def,
+  ) {
+    final knownEnum = FormTriggerPoint.tryFromString(def.triggerKey);
+    if (knownEnum != null) {
+      return FormDeliveryPolicy.recommendedForTrigger(
+        knownEnum,
+        targetApp: def.targetApp,
+      );
+    }
+    return FormDeliveryPolicy(
+      triggerPoint: FormTriggerPoint.manualOnly,
+      customTriggerKey: def.triggerKey.trim().toLowerCase(),
+      targetApp: def.targetApp,
+      scope: def.defaultScope,
+      frequency: def.defaultFrequency,
+      validForDays: def.defaultFrequency == FormSigningFrequency.everyNDays
+          ? 365
+          : null,
+      resignOnVersionBump:
+          def.defaultFrequency != FormSigningFrequency.onceForever,
+      isBlocking: def.isBlocking,
+    );
+  }
+
   factory FormDeliveryPolicy.fromJson(Map<String, dynamic> json) {
-    final trigger = FormTriggerPoint.fromString(
-      json['trigger_point'] as String? ?? json['triggerPoint'] as String?,
+    final rawTrigger =
+        (json['trigger_point'] as String? ?? json['triggerPoint'] as String? ?? '')
+            .trim()
+            .toLowerCase();
+    final matchedEnum = FormTriggerPoint.tryFromString(rawTrigger);
+    final customKey = (matchedEnum == null && rawTrigger.isNotEmpty)
+        ? rawTrigger
+        : null;
+    final parsedTargetApp = FormTargetApp.tryFromString(
+      json['target_app']?.toString() ?? json['targetApp']?.toString(),
     );
     final scope = FormSigningScope.fromString(json['scope'] as String?);
     final frequency = FormSigningFrequency.fromString(
@@ -316,7 +703,9 @@ class FormDeliveryPolicy {
         json['is_blocking'] as bool? ?? json['isBlocking'] as bool? ?? true;
 
     return FormDeliveryPolicy(
-      triggerPoint: trigger,
+      triggerPoint: matchedEnum ?? FormTriggerPoint.manualOnly,
+      customTriggerKey: customKey,
+      targetApp: parsedTargetApp,
       scope: scope,
       frequency: frequency,
       validForDays: frequency == FormSigningFrequency.everyNDays
@@ -328,30 +717,89 @@ class FormDeliveryPolicy {
   }
 
   final FormTriggerPoint triggerPoint;
+
+  /// Populated when the form uses an admin/clinic-defined custom trigger key
+  /// that is not part of the built-in [FormTriggerPoint] enum.
+  final String? customTriggerKey;
+
+  /// Explicit target app surface (`patient_app`, `clinic_portal`,
+  /// `provider_app`, `admin_portal`). Falls back to [inferTargetApp] when null.
+  final FormTargetApp? targetApp;
+
   final FormSigningScope scope;
   final FormSigningFrequency frequency;
   final int? validForDays;
   final bool resignOnVersionBump;
   final bool isBlocking;
 
+  /// Canonical trigger key sent to the backend and queried by client apps.
+  String get effectiveTriggerKey {
+    final custom = customTriggerKey?.trim().toLowerCase() ?? '';
+    return custom.isNotEmpty ? custom : triggerPoint.value;
+  }
+
+  /// True when using a custom dynamic trigger key outside built-in enum values.
+  bool get isCustomTrigger =>
+      (customTriggerKey?.trim().isNotEmpty ?? false) &&
+      FormTriggerPoint.tryFromString(customTriggerKey) == null;
+
+  /// True when this form automatically fires on a runtime workflow trigger.
+  bool get isAutomaticTrigger =>
+      effectiveTriggerKey != FormTriggerPoint.manualOnly.value;
+
+  /// Resolved target SkinSync app for UI display and filtering.
+  FormTargetApp get effectiveTargetApp =>
+      targetApp ?? inferTargetApp(effectiveTriggerKey);
+
+  /// Human-readable trigger label, resolving against [customTriggers] when available.
+  String displayTriggerLabel([
+    List<FormTriggerDefinition> customTriggers =
+        const <FormTriggerDefinition>[],
+  ]) {
+    final key = effectiveTriggerKey;
+    for (final item in customTriggers) {
+      if (item.triggerKey == key) return item.label;
+    }
+    final known = FormTriggerPoint.tryFromString(key);
+    if (known != null) return known.label;
+    return FormTriggerDefinition.humanizeKey(key);
+  }
+
+  /// Compact badge label for table listings.
+  String displayTriggerShortLabel([
+    List<FormTriggerDefinition> customTriggers =
+        const <FormTriggerDefinition>[],
+  ]) {
+    final key = effectiveTriggerKey;
+    for (final item in customTriggers) {
+      if (item.triggerKey == key) return item.label;
+    }
+    final known = FormTriggerPoint.tryFromString(key);
+    if (known != null) return known.shortLabel;
+    return FormTriggerDefinition.humanizeKey(key);
+  }
+
   /// Short scannable badge label for listing tables (e.g. `Pre-Face Scan • Per Version`).
   String get shortBadgeLabel {
     final freqLabel = frequency == FormSigningFrequency.everyNDays
         ? 'Every ${validForDays ?? 365}d'
         : frequency.shortLabel;
-    return '${triggerPoint.shortLabel} • $freqLabel';
+    return '${displayTriggerShortLabel()} • $freqLabel';
   }
 
-  /// Plain-English summary shown in Form Builder so non-technical admins can
-  /// immediately verify when and how often users will be prompted.
-  String get plainEnglishSummary {
+  /// Plain-English summary shown in Form Builder & tooltips so non-technical
+  /// admins can immediately verify when and how often users will be prompted.
+  String plainEnglishSummaryWith([
+    List<FormTriggerDefinition> customTriggers =
+        const <FormTriggerDefinition>[],
+  ]) {
     final String triggerSentence;
-    if (triggerPoint == FormTriggerPoint.manualOnly) {
+    if (!isAutomaticTrigger) {
       triggerSentence =
-          'Opened only when manually linked to a treatment session or assigned to a clinic';
+          'Opened in ${effectiveTargetApp.label} only when manually linked or assigned';
     } else {
       triggerSentence =
-          'Opens automatically at "${triggerPoint.label}" (${isBlocking ? 'blocks until signed' : 'optional / non-blocking'})';
+          'Opens automatically in ${effectiveTargetApp.label} at "${displayTriggerLabel(customTriggers)}" [${effectiveTriggerKey}] (${isBlocking ? 'blocks until signed' : 'optional / non-blocking'})';
     }
 
     final String frequencySentence;
@@ -385,8 +833,48 @@ class FormDeliveryPolicy {
     return '$triggerSentence; $frequencySentence$versionClause';
   }
 
+  String get plainEnglishSummary => plainEnglishSummaryWith();
+
+  /// Derives canonical `supported_contexts` values automatically from
+  /// [effectiveTargetApp] and [effectiveTriggerKey] so callers no longer need
+  /// redundant manual Workflow Placement checkboxes.
+  List<String> get derivedContextValues {
+    final key = effectiveTriggerKey;
+    switch (key) {
+      case 'patient_signup_onboarding':
+        return const <String>['patient', 'patient_onboarding'];
+      case 'patient_pre_face_scan':
+      case 'patient_pre_ai_simulation':
+        return const <String>['patient', 'treatment_request'];
+      case 'patient_pre_booking':
+      case 'appointment_pre_visit':
+        return const <String>['patient', 'appointment'];
+      case 'appointment_in_session':
+        return const <String>['appointment', 'treatment_session', 'provider'];
+      case 'appointment_post_treatment':
+        return const <String>['patient', 'appointment', 'follow_up'];
+      case 'clinic_onboarding_compliance':
+      case 'admin_clinic_approval':
+      case 'admin_internal_audit':
+        return const <String>['clinic'];
+      case 'provider_onboarding':
+        return const <String>['provider'];
+    }
+    switch (effectiveTargetApp) {
+      case FormTargetApp.patientApp:
+        return const <String>['patient', 'appointment', 'treatment_session'];
+      case FormTargetApp.clinicPortal:
+        return const <String>['clinic', 'appointment'];
+      case FormTargetApp.providerApp:
+        return const <String>['provider', 'treatment_session'];
+      case FormTargetApp.adminPortal:
+        return const <String>['clinic'];
+    }
+  }
+
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'trigger_point': triggerPoint.value,
+    'target_app': effectiveTargetApp.value,
+    'trigger_point': effectiveTriggerKey,
     'scope': scope.value,
     'frequency': frequency.value,
     if (frequency == FormSigningFrequency.everyNDays)
@@ -399,6 +887,9 @@ class FormDeliveryPolicy {
 
   FormDeliveryPolicy copyWith({
     FormTriggerPoint? triggerPoint,
+    String? customTriggerKey,
+    bool clearCustomTriggerKey = false,
+    FormTargetApp? targetApp,
     FormSigningScope? scope,
     FormSigningFrequency? frequency,
     int? validForDays,
@@ -407,8 +898,13 @@ class FormDeliveryPolicy {
     bool? isBlocking,
   }) {
     final nextFreq = frequency ?? this.frequency;
+    final nextCustom = clearCustomTriggerKey
+        ? null
+        : (customTriggerKey ?? this.customTriggerKey);
     return FormDeliveryPolicy(
       triggerPoint: triggerPoint ?? this.triggerPoint,
+      customTriggerKey: nextCustom,
+      targetApp: targetApp ?? this.targetApp,
       scope: scope ?? this.scope,
       frequency: nextFreq,
       validForDays: clearValidForDays
@@ -425,7 +921,8 @@ class FormDeliveryPolicy {
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     return other is FormDeliveryPolicy &&
-        other.triggerPoint == triggerPoint &&
+        other.effectiveTriggerKey == effectiveTriggerKey &&
+        other.effectiveTargetApp == effectiveTargetApp &&
         other.scope == scope &&
         other.frequency == frequency &&
         other.validForDays == validForDays &&
@@ -435,7 +932,8 @@ class FormDeliveryPolicy {
 
   @override
   int get hashCode => Object.hash(
-    triggerPoint,
+    effectiveTriggerKey,
+    effectiveTargetApp,
     scope,
     frequency,
     validForDays,

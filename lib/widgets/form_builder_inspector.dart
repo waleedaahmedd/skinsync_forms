@@ -1,8 +1,8 @@
 import 'package:skinsync_ui_kit/skinsync_ui_kit.dart';
 import '../catalog/form_widget_catalog.dart';
+import '../models/form_delivery_policy.dart';
 import '../models/form_schema.dart';
 import 'form_delivery_policy_widgets.dart';
-import 'form_placement_widgets.dart';
 import 'form_ui_tokens.dart';
 
 /// Right-hand Properties Inspector for [SkinSyncFormBuilder].
@@ -21,6 +21,8 @@ class SkinSyncFormInspector extends StatelessWidget {
     required this.onUpdateSection,
     required this.onUpdateField,
     this.onBackToFormSettings,
+    this.customTriggers = const <FormTriggerDefinition>[],
+    this.onCreateCustomTrigger,
     super.key,
   });
 
@@ -33,6 +35,9 @@ class SkinSyncFormInspector extends StatelessWidget {
   final ValueChanged<FormSectionModel> onUpdateSection;
   final ValueChanged<FormDynamicFieldModel> onUpdateField;
   final VoidCallback? onBackToFormSettings;
+  final List<FormTriggerDefinition> customTriggers;
+  final Future<FormTriggerDefinition?> Function(FormTriggerDefinition draft)?
+      onCreateCustomTrigger;
 
   @override
   Widget build(BuildContext context) {
@@ -208,8 +213,6 @@ class SkinSyncFormInspector extends StatelessWidget {
       ),
       const Divider(height: 28, color: CustomColors.divider),
       _buildDeliveryPolicySection(),
-      const Divider(height: 28, color: CustomColors.divider),
-      _buildWorkflowPlacementSection(),
       const Divider(height: 28, color: CustomColors.divider),
       _buildSigningWorkflowSection(),
       if (selectedSection != null) ...<Widget>[
@@ -1113,32 +1116,19 @@ class SkinSyncFormInspector extends StatelessWidget {
         SkinSyncFormDeliveryPolicyEditor(
           policy: form.effectiveDeliveryPolicy,
           allowPlatformTriggers: allowGlobalSku,
-          onChanged: (next) =>
-              onUpdateForm(form.copyWith(deliveryPolicy: next)),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildWorkflowPlacementSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        _sectionHeading('Where This Form Opens', Icons.place_outlined),
-        const SizedBox(height: 6),
-        Text(
-          'Select where this form is available across SkinSync apps (at least one required).',
-          style: SkinSyncFormUi.textStyle(
-            size: 11.5,
-            weight: FontWeight.w500,
-            color: CustomColors.grey,
-          ),
-        ),
-        const SizedBox(height: 10),
-        SkinSyncFormPlacementSelector(
-          selectedContexts: form.supportedContexts,
-          onChanged: (next) =>
-              onUpdateForm(form.copyWith(supportedContexts: next)),
+          customTriggers: customTriggers,
+          onCreateCustomTrigger: onCreateCustomTrigger,
+          onChanged: (next) {
+            final derivedContexts = next.derivedContextValues
+                .map(FormContextType.fromString)
+                .toList();
+            onUpdateForm(
+              form.copyWith(
+                deliveryPolicy: next,
+                supportedContexts: derivedContexts,
+              ),
+            );
+          },
         ),
       ],
     );
