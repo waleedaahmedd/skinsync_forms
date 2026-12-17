@@ -600,6 +600,41 @@ class SkinSyncFormInspector extends StatelessWidget {
             },
           ),
         ),
+        if (field.signerRole.isAutoSignedByDefault) ...<Widget>[
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: CustomColors.lightGreen.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: CustomColors.green.withValues(alpha: 0.4),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const Icon(
+                  Icons.verified_rounded,
+                  size: 16,
+                  color: CustomColors.green,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Auto-filled everywhere as Yasser Almanaseer (HIPAA Compliance Officer). Locked in all form viewers & PDFs; does not wait for manual admin signing.',
+                    style: SkinSyncFormUi.textStyle(
+                      size: 11.5,
+                      weight: FontWeight.w500,
+                      color: CustomColors.navy,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
 
       // Curated Data Binding Section

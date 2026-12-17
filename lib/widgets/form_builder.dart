@@ -282,6 +282,27 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
   void _seedPreviewAnswers() {
     for (final sec in _form.sections) {
       for (final f in sec.fields) {
+        if (f.type == FormDynamicFieldType.signature &&
+            f.signerRole.isAutoSignedByDefault) {
+          _previewAnswers[f.id] = SkinSyncDefaultAdminSigner.name;
+          _previewAnswers[f.effectiveFieldKey] =
+              SkinSyncDefaultAdminSigner.name;
+          continue;
+        }
+        if (SkinSyncDefaultAdminSigner.isSignerNameKey(f.effectiveFieldKey) ||
+            SkinSyncDefaultAdminSigner.isSignerNameKey(f.profileMapping)) {
+          _previewAnswers[f.id] = SkinSyncDefaultAdminSigner.name;
+          _previewAnswers[f.effectiveFieldKey] =
+              SkinSyncDefaultAdminSigner.name;
+          continue;
+        }
+        if (SkinSyncDefaultAdminSigner.isSignerTitleKey(f.effectiveFieldKey) ||
+            SkinSyncDefaultAdminSigner.isSignerTitleKey(f.profileMapping)) {
+          _previewAnswers[f.id] = SkinSyncDefaultAdminSigner.title;
+          _previewAnswers[f.effectiveFieldKey] =
+              SkinSyncDefaultAdminSigner.title;
+          continue;
+        }
         final mapping = f.profileMapping ?? f.dataBinding?.entityKey;
         if (mapping != null && mapping.isNotEmpty) {
           final sample = FormWidgetLibraryCatalog.sampleValueForKey(mapping);

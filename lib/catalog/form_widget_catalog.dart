@@ -163,6 +163,10 @@ class FormWidgetBlueprint {
     final hasEntityBinding =
         profileMapping != null && profileMapping!.trim().isNotEmpty;
 
+    final isAutoAdminSig =
+        fieldType == FormDynamicFieldType.signature &&
+        signerRole.isAutoSignedByDefault;
+
     return FormDynamicFieldModel(
       id: uniqueId,
       type: fieldType,
@@ -170,8 +174,9 @@ class FormWidgetBlueprint {
       fieldKey: candidateKey,
       helpText: defaultHelpText,
       placeholder: defaultPlaceholder,
+      defaultValue: isAutoAdminSig ? SkinSyncDefaultAdminSigner.name : null,
       isRequired: isRequired,
-      isReadOnly: isReadOnly,
+      isReadOnly: isReadOnly || isAutoAdminSig,
       options: List<String>.from(defaultOptions),
       order: order,
       profileMapping: profileMapping,
@@ -1503,14 +1508,16 @@ class FormWidgetLibraryCatalog {
       category: FormWidgetLibraryCategory.consentLegal,
       title: 'SkinSync Admin / Representative Signature',
       subtitle:
-          'Electronic counter-signature pad for SkinSync authorized representative (BAA / MSA)',
+          'Auto-filled fixed signature: Yasser Almanaseer (HIPAA Compliance Officer)',
       icon: Icons.admin_panel_settings_outlined,
       fieldType: FormDynamicFieldType.signature,
       defaultFieldKey: 'form.skinsync_admin_signature',
+      defaultHelpText:
+          'Pre-signed electronically by Yasser Almanaseer, HIPAA Compliance Officer, on behalf of SkinSync AI, Inc.',
       signerRole: FormSignerRole.skinsyncAdmin,
       isRequired: true,
       rolePermissions: FieldRolePermissions.skinsyncAdminSignature,
-      badge: 'E-Sign • SkinSync Admin',
+      badge: 'Auto-Signed • SkinSync',
     ),
     FormWidgetBlueprint(
       id: 'document_effective_date',

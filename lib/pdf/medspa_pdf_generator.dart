@@ -1025,13 +1025,20 @@ class MedSpaPdfGenerator {
                             ?.toString() ??
                         SkinSyncDefaultAdminSigner.name)
                   : null);
+        final rawCreds = submission.signerRecords[roleKey]?.signerCredentials
+            ?.trim();
+        final resolvedContextTitle = formContext
+            .resolveValue('form.skinsync_signer_title')
+            ?.toString()
+            .trim();
         final designation = isAutoAdmin
-            ? (submission.signerRecords[roleKey]?.signerCredentials ??
-                  formContext
-                      .resolveValue('form.skinsync_signer_title')
-                      ?.toString() ??
-                  SkinSyncDefaultAdminSigner.title)
-            : submission.signerRecords[roleKey]?.signerCredentials;
+            ? ((rawCreds != null && rawCreds.isNotEmpty)
+                  ? rawCreds
+                  : ((resolvedContextTitle != null &&
+                            resolvedContextTitle.isNotEmpty)
+                        ? resolvedContextTitle
+                        : SkinSyncDefaultAdminSigner.title))
+            : rawCreds;
         final resolvedLabel = _resolve(field.label, formContext).trim();
         entries.add(
           _PdfSignatureEntry(
@@ -1044,7 +1051,9 @@ class MedSpaPdfGenerator {
             accentColor: field.signerRole == FormSignerRole.patient
                 ? _brandGreen
                 : _brandPurple,
-            emptyText: 'Pending Signature',
+            emptyText: isAutoAdmin
+                ? 'Signed Electronically'
+                : 'Pending Signature',
           ),
         );
         seenRoles.add(roleKey);
