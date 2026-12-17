@@ -35,8 +35,8 @@ void main() {
       ];
 
       expect(FormWidgetLibraryCategory.values.length, 7);
-      expect(FormWidgetLibraryCatalog.allWidgets.length, 34);
-      expect(FormWidgetLibraryCatalog.templateBindingKeys.length, 84);
+      expect(FormWidgetLibraryCatalog.allWidgets.length, 35);
+      expect(FormWidgetLibraryCatalog.templateBindingKeys.length, 85);
       expect(FormWidgetLibraryCatalog.templateBindingNamespaces.length, 5);
 
       final grouped = FormWidgetLibraryCatalog.groupedByCategory();
@@ -114,7 +114,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Starter section auto-created with Clinic Legal Name + Patient Full Name
-      expect(find.text('Widget Library (34)'), findsOneWidget);
+      expect(find.text('Widget Library (35)'), findsOneWidget);
       expect(find.text('Clinic & Patient Identity'), findsWidgets);
 
       // Add a Short Text Field from the left palette

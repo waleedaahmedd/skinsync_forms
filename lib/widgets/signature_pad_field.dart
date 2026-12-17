@@ -33,6 +33,10 @@ class SkinSyncSignatureCodec {
   static const String defaultAdminSignatureTitle =
       SkinSyncDefaultAdminSigner.title;
 
+  /// Default SkinSync Legal contact email pre-filled on forms and PDFs.
+  static const String defaultAdminLegalEmail =
+      SkinSyncDefaultAdminSigner.legalEmail;
+
   /// Encodes raw PNG bytes into a JSON-safe data URI string.
   static String encodePngBytes(Uint8List bytes) {
     return '$pngDataUriPrefix${base64Encode(bytes)}';

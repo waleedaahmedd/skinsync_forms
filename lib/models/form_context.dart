@@ -9,6 +9,7 @@ class SkinSyncDefaultAdminSigner {
 
   static const String name = 'Yasser Almanaseer';
   static const String title = 'HIPAA Compliance Officer';
+  static const String legalEmail = 'legal@skinsyncai.com';
 
   static String _normalize(String? key) =>
       (key ?? '').trim().toLowerCase();
@@ -27,6 +28,16 @@ class SkinSyncDefaultAdminSigner {
         k == 'document.skinsync_signer_title';
   }
 
+  static bool isSignerEmailKey(String? key) {
+    final k = _normalize(key);
+    return k == 'skinsync_signer_email' ||
+        k == 'form.skinsync_signer_email' ||
+        k == 'document.skinsync_signer_email' ||
+        k == 'skinsync_legal_email' ||
+        k == 'form.skinsync_legal_email' ||
+        k == 'document.skinsync_legal_email';
+  }
+
   static bool isSignerDateKey(String? key) {
     final k = _normalize(key);
     return k == 'skinsync_signed_date' ||
@@ -35,7 +46,7 @@ class SkinSyncDefaultAdminSigner {
   }
 
   static bool isFixedDetailKey(String? key) =>
-      isSignerNameKey(key) || isSignerTitleKey(key);
+      isSignerNameKey(key) || isSignerTitleKey(key) || isSignerEmailKey(key);
 }
 
 /// Comprehensive context holder for SkinSync Forms Engine
@@ -108,6 +119,9 @@ class FormContextHolder {
       if (SkinSyncDefaultAdminSigner.isSignerTitleKey(key)) {
         return SkinSyncDefaultAdminSigner.title;
       }
+      if (SkinSyncDefaultAdminSigner.isSignerEmailKey(key)) {
+        return SkinSyncDefaultAdminSigner.legalEmail;
+      }
     }
 
     if (targetMap.containsKey(remainingParts) &&
@@ -124,6 +138,9 @@ class FormContextHolder {
     }
     if (SkinSyncDefaultAdminSigner.isSignerTitleKey(key)) {
       return SkinSyncDefaultAdminSigner.title;
+    }
+    if (SkinSyncDefaultAdminSigner.isSignerEmailKey(key)) {
+      return SkinSyncDefaultAdminSigner.legalEmail;
     }
 
     // Alias mapping for common synonymous keys
@@ -203,8 +220,13 @@ class FormContextHolder {
     final resolvedAdminTitle =
         resolveValue('form.skinsync_signer_title')?.toString() ??
         SkinSyncDefaultAdminSigner.title;
+    final resolvedAdminEmail =
+        resolveValue('form.skinsync_signer_email')?.toString() ??
+        SkinSyncDefaultAdminSigner.legalEmail;
     result['form.skinsync_signer_name'] = resolvedAdminName;
     result['form.skinsync_signer_title'] = resolvedAdminTitle;
+    result['form.skinsync_signer_email'] = resolvedAdminEmail;
+    result['form.skinsync_legal_email'] = resolvedAdminEmail;
     return result;
   }
 

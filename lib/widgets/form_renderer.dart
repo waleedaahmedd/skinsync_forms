@@ -123,6 +123,16 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
     return str.isNotEmpty ? str : SkinSyncSignatureCodec.defaultAdminSignatureTitle;
   }
 
+  String get _resolvedAdminLegalEmail {
+    final resolved =
+        widget.formContext.resolveValue('form.skinsync_signer_email') ??
+        widget.formContext.resolveValue('skinsync_signer_email') ??
+        widget.formContext.resolveValue('form.skinsync_legal_email') ??
+        widget.formContext.resolveValue('skinsync_legal_email');
+    final str = resolved?.toString().trim() ?? '';
+    return str.isNotEmpty ? str : SkinSyncDefaultAdminSigner.legalEmail;
+  }
+
   Set<FormSignerRole> get _priorCompletedSigners {
     final result = <FormSignerRole>{
       ...widget.completedSigners,
@@ -233,6 +243,11 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
                   field.profileMapping,
                 )) {
               _formValues[fieldKey] = _resolvedAdminSignerTitle;
+            } else if (SkinSyncDefaultAdminSigner.isSignerEmailKey(fieldKey) ||
+                SkinSyncDefaultAdminSigner.isSignerEmailKey(
+                  field.profileMapping,
+                )) {
+              _formValues[fieldKey] = _resolvedAdminLegalEmail;
             } else {
               final resolved = FormsBindingResolver.resolveFieldValue(
                 field.profileMapping ??

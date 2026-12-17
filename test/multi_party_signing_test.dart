@@ -526,5 +526,159 @@ void main() {
         );
       },
     );
+
+    test(
+      'FormWidgetLibraryCatalog exposes pre-filled SkinSync Legal Email widget & FormContextHolder resolves legal@skinsyncai.com',
+      () {
+        final blueprint = FormWidgetLibraryCatalog.allWidgets.firstWhere(
+          (w) => w.id == 'consent_skinsync_legal_email',
+        );
+        final field = blueprint.createField(
+          uniqueId: 'f_legal_email',
+          order: 0,
+          existingFieldKeys: const <String>{},
+        );
+
+        expect(field.type, FormDynamicFieldType.email);
+        expect(field.fieldKey, 'form.skinsync_signer_email');
+        expect(field.profileMapping, 'form.skinsync_signer_email');
+        expect(field.defaultValue, SkinSyncDefaultAdminSigner.legalEmail);
+        expect(field.defaultValue, 'legal@skinsyncai.com');
+        expect(field.isReadOnly, isTrue);
+
+        const emptyContext = FormContextHolder();
+        expect(
+          emptyContext.resolveValue('form.skinsync_signer_email'),
+          'legal@skinsyncai.com',
+        );
+        expect(
+          emptyContext.resolveValue('form.skinsync_legal_email'),
+          'legal@skinsyncai.com',
+        );
+        expect(
+          SkinSyncDefaultAdminSigner.isFixedDetailKey(
+            'form.skinsync_signer_email',
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    testWidgets(
+      'SkinSyncFormRenderer auto-fills SkinSync Legal Email with legal@skinsyncai.com even without profileMapping and PDF renders cleanly',
+      (WidgetTester tester) async {
+        final formWithLegalEmail = FormDefinitionModel(
+          id: 204,
+          name: 'Reciprocal BAA Legal Email Check',
+          signingPolicy: const FormSigningPolicy(
+            requiredSigners: <FormSignerRole>[
+              FormSignerRole.clinicWitness,
+              FormSignerRole.skinsyncAdmin,
+            ],
+            signingOrder: FormSigningOrder.sequential,
+          ),
+          sections: <FormSectionModel>[
+            FormSectionModel(
+              id: 'sec_legal',
+              title: 'SkinSync Details',
+              fields: <FormDynamicFieldModel>[
+                const FormDynamicFieldModel(
+                  id: 'clinic_sig',
+                  fieldKey: 'form.clinic_signature',
+                  label: 'Clinic Signature',
+                  type: FormDynamicFieldType.signature,
+                  isRequired: true,
+                  signerRole: FormSignerRole.clinicWitness,
+                  rolePermissions: FieldRolePermissions.clinicWitnessSignature,
+                ),
+                const FormDynamicFieldModel(
+                  id: 'skinsync_email',
+                  fieldKey: 'form.skinsync_signer_email',
+                  label: 'SkinSync Legal Email',
+                  type: FormDynamicFieldType.email,
+                  isRequired: false,
+                  isReadOnly: true,
+                  defaultValue: 'legal@skinsyncai.com',
+                  // Explicitly null to verify backward compatibility for
+                  // already-published templates like SS-013.
+                  profileMapping: null,
+                ),
+                const FormDynamicFieldModel(
+                  id: 'admin_sig',
+                  fieldKey: 'form.skinsync_admin_signature',
+                  label: 'SkinSync Admin Signature',
+                  type: FormDynamicFieldType.signature,
+                  isRequired: true,
+                  signerRole: FormSignerRole.skinsyncAdmin,
+                  rolePermissions: FieldRolePermissions.skinsyncAdminSignature,
+                ),
+              ],
+            ),
+          ],
+        );
+
+        final rendererKey = GlobalKey<SkinSyncFormRendererState>();
+        FormSubmissionResult? submitted;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SkinSyncFormRenderer(
+                key: rendererKey,
+                formDefinition: formWithLegalEmail,
+                formContext: const FormContextHolder(),
+                audienceRole: FormAudienceRole.clinicAdmin,
+                initialValues: const <String, dynamic>{
+                  'form.clinic_signature': 'Dr. Shaista Lodhi',
+                },
+                onSubmissionResult: (res) => submitted = res,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          rendererKey.currentState!.currentValues['form.skinsync_signer_email'],
+          'legal@skinsyncai.com',
+        );
+        expect(find.text('legal@skinsyncai.com'), findsOneWidget);
+
+        expect(rendererKey.currentState!.validateAndSubmit(), isTrue);
+        expect(submitted, isNotNull);
+        expect(
+          submitted!.submission.responses['form.skinsync_signer_email'],
+          'legal@skinsyncai.com',
+        );
+
+        // Even if an older submission omitted form.skinsync_signer_email from
+        // responses, MedSpaPdfGenerator falls back to defaultValue/context.
+        final pdfBytes = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: formWithLegalEmail,
+          submission: const FormSubmissionModel(
+            submissionId: 'sub_legacy_legal_email',
+            templateId: 204,
+            templateVersion: 'v1.0',
+            status: FormSubmissionStatus.signed,
+            requiredSigners: <FormSignerRole>[
+              FormSignerRole.clinicWitness,
+              FormSignerRole.skinsyncAdmin,
+            ],
+            completedSigners: <FormSignerRole>[
+              FormSignerRole.clinicWitness,
+              FormSignerRole.skinsyncAdmin,
+            ],
+            responses: <String, dynamic>{},
+            signatures: <String, String>{
+              'clinic_witness': 'Dr. Shaista Lodhi',
+            },
+          ),
+          formContext: const FormContextHolder(),
+        );
+
+        expect(pdfBytes, isNotEmpty);
+        expect(String.fromCharCodes(pdfBytes.take(5)), '%PDF-');
+      },
+    );
   });
 }

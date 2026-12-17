@@ -303,6 +303,13 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
               SkinSyncDefaultAdminSigner.title;
           continue;
         }
+        if (SkinSyncDefaultAdminSigner.isSignerEmailKey(f.effectiveFieldKey) ||
+            SkinSyncDefaultAdminSigner.isSignerEmailKey(f.profileMapping)) {
+          _previewAnswers[f.id] = SkinSyncDefaultAdminSigner.legalEmail;
+          _previewAnswers[f.effectiveFieldKey] =
+              SkinSyncDefaultAdminSigner.legalEmail;
+          continue;
+        }
         final mapping = f.profileMapping ?? f.dataBinding?.entityKey;
         if (mapping != null && mapping.isNotEmpty) {
           final sample = FormWidgetLibraryCatalog.sampleValueForKey(mapping);

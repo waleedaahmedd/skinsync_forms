@@ -166,6 +166,23 @@ class FormWidgetBlueprint {
     final isAutoAdminSig =
         fieldType == FormDynamicFieldType.signature &&
         signerRole.isAutoSignedByDefault;
+    final isAutoAdminEmail =
+        SkinSyncDefaultAdminSigner.isSignerEmailKey(candidateKey) ||
+        SkinSyncDefaultAdminSigner.isSignerEmailKey(profileMapping);
+    final isAutoAdminName =
+        SkinSyncDefaultAdminSigner.isSignerNameKey(candidateKey) ||
+        SkinSyncDefaultAdminSigner.isSignerNameKey(profileMapping);
+    final isAutoAdminTitle =
+        SkinSyncDefaultAdminSigner.isSignerTitleKey(candidateKey) ||
+        SkinSyncDefaultAdminSigner.isSignerTitleKey(profileMapping);
+
+    final resolvedDefaultValue = isAutoAdminSig || isAutoAdminName
+        ? SkinSyncDefaultAdminSigner.name
+        : isAutoAdminTitle
+        ? SkinSyncDefaultAdminSigner.title
+        : isAutoAdminEmail
+        ? SkinSyncDefaultAdminSigner.legalEmail
+        : null;
 
     return FormDynamicFieldModel(
       id: uniqueId,
@@ -174,9 +191,14 @@ class FormWidgetBlueprint {
       fieldKey: candidateKey,
       helpText: defaultHelpText,
       placeholder: defaultPlaceholder,
-      defaultValue: isAutoAdminSig ? SkinSyncDefaultAdminSigner.name : null,
+      defaultValue: resolvedDefaultValue,
       isRequired: isRequired,
-      isReadOnly: isReadOnly || isAutoAdminSig,
+      isReadOnly:
+          isReadOnly ||
+          isAutoAdminSig ||
+          isAutoAdminEmail ||
+          isAutoAdminName ||
+          isAutoAdminTitle,
       options: List<String>.from(defaultOptions),
       order: order,
       profileMapping: profileMapping,
@@ -852,6 +874,13 @@ class FormWidgetLibraryCatalog {
           namespace: FormBindingNamespace.form,
           sampleValue: SkinSyncDefaultAdminSigner.title,
         ),
+        FormTemplateBindingKey(
+          key: 'form.skinsync_signer_email',
+          label: 'SkinSync Legal Email',
+          group: 'Document',
+          namespace: FormBindingNamespace.form,
+          sampleValue: SkinSyncDefaultAdminSigner.legalEmail,
+        ),
       ];
 
   static FormTemplateBindingKey? findBindingKey(String? key) {
@@ -1030,6 +1059,10 @@ class FormWidgetLibraryCatalog {
         'form.skinsync_signer_name': SkinSyncDefaultAdminSigner.name,
         'skinsync_signer_title': SkinSyncDefaultAdminSigner.title,
         'form.skinsync_signer_title': SkinSyncDefaultAdminSigner.title,
+        'skinsync_signer_email': SkinSyncDefaultAdminSigner.legalEmail,
+        'form.skinsync_signer_email': SkinSyncDefaultAdminSigner.legalEmail,
+        'skinsync_legal_email': SkinSyncDefaultAdminSigner.legalEmail,
+        'form.skinsync_legal_email': SkinSyncDefaultAdminSigner.legalEmail,
       },
     );
   }
@@ -1518,6 +1551,22 @@ class FormWidgetLibraryCatalog {
       isRequired: true,
       rolePermissions: FieldRolePermissions.skinsyncAdminSignature,
       badge: 'Auto-Signed • SkinSync',
+    ),
+    FormWidgetBlueprint(
+      id: 'consent_skinsync_legal_email',
+      category: FormWidgetLibraryCategory.consentLegal,
+      title: 'SkinSync Legal Email',
+      subtitle: 'Pre-filled fixed legal email (legal@skinsyncai.com)',
+      icon: Icons.mark_email_read_outlined,
+      fieldType: FormDynamicFieldType.email,
+      defaultFieldKey: 'form.skinsync_signer_email',
+      profileMapping: 'form.skinsync_signer_email',
+      bindingMode: FormBindingMode.readOnly,
+      isRequired: true,
+      isReadOnly: true,
+      columnSpan: 2,
+      rolePermissions: FieldRolePermissions.skinsyncAdminSignature,
+      badge: 'Auto-Filled • Legal',
     ),
     FormWidgetBlueprint(
       id: 'document_effective_date',

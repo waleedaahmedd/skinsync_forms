@@ -1173,6 +1173,10 @@ class MedSpaPdfGenerator {
     if (byKey != null && byKey.toString().trim().isNotEmpty) {
       return byKey;
     }
+    if (field.defaultValue != null &&
+        field.defaultValue.toString().trim().isNotEmpty) {
+      return field.defaultValue;
+    }
     return raw;
   }
 
