@@ -47,6 +47,68 @@ class SkinSyncDefaultAdminSigner {
 
   static bool isFixedDetailKey(String? key) =>
       isSignerNameKey(key) || isSignerTitleKey(key) || isSignerEmailKey(key);
+
+  static bool isCanonicalAdminSignatureKey(String? key) {
+    final k = _normalize(key);
+    return k.isEmpty ||
+        k == 'skinsync_admin_signature' ||
+        k == 'form.skinsync_admin_signature' ||
+        k == 'document.skinsync_admin_signature';
+  }
+
+  /// Resolves the pre-stamped signer name for any `skinsync_admin` signature.
+  ///
+  /// Canonical `form.skinsync_admin_signature` always resolves to
+  /// `Yasser Almanaseer` (or context override), while secondary executive
+  /// approval signatures (e.g. `form.skinsync_ceo_signature` with
+  /// `default_value: "Victoria Almanaseer"`) preserve their configured name.
+  static String resolveSignatureName({
+    required String? fieldKey,
+    dynamic defaultValue,
+    FormContextHolder? formContext,
+  }) {
+    final customDefault = defaultValue?.toString().trim() ?? '';
+    if (!isCanonicalAdminSignatureKey(fieldKey) && customDefault.isNotEmpty) {
+      return customDefault;
+    }
+    final fromCtx =
+        formContext
+            ?.resolveValue('form.skinsync_signer_name')
+            ?.toString()
+            .trim() ??
+        formContext
+            ?.resolveValue('skinsync_signer_name')
+            ?.toString()
+            .trim() ??
+        '';
+    return fromCtx.isNotEmpty ? fromCtx : name;
+  }
+
+  /// Resolves the designation/title shown beneath a pre-stamped
+  /// `skinsync_admin` signature in UI cards and A4 PDFs.
+  static String resolveSignatureTitle({
+    required String? fieldKey,
+    dynamic defaultValue,
+    String? placeholder,
+    FormContextHolder? formContext,
+  }) {
+    final customDefault = defaultValue?.toString().trim() ?? '';
+    final customTitle = placeholder?.trim() ?? '';
+    if (!isCanonicalAdminSignatureKey(fieldKey) && customDefault.isNotEmpty) {
+      return customTitle.isNotEmpty ? customTitle : title;
+    }
+    final fromCtx =
+        formContext
+            ?.resolveValue('form.skinsync_signer_title')
+            ?.toString()
+            .trim() ??
+        formContext
+            ?.resolveValue('skinsync_signer_title')
+            ?.toString()
+            .trim() ??
+        '';
+    return fromCtx.isNotEmpty ? fromCtx : title;
+  }
 }
 
 /// Comprehensive context holder for SkinSync Forms Engine

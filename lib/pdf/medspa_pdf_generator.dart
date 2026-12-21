@@ -661,16 +661,19 @@ class MedSpaPdfGenerator {
       final resolvedRawSig = SkinSyncSignatureCodec.hasSignatureValue(val)
           ? val?.toString()
           : (isAutoAdmin
-                ? (formContext
-                          .resolveValue('form.skinsync_signer_name')
-                          ?.toString() ??
-                      SkinSyncDefaultAdminSigner.name)
+                ? SkinSyncDefaultAdminSigner.resolveSignatureName(
+                    fieldKey: field.effectiveFieldKey,
+                    defaultValue: field.defaultValue,
+                    formContext: formContext,
+                  )
                 : null);
       final designation = isAutoAdmin
-          ? (formContext
-                    .resolveValue('form.skinsync_signer_title')
-                    ?.toString() ??
-                SkinSyncDefaultAdminSigner.title)
+          ? SkinSyncDefaultAdminSigner.resolveSignatureTitle(
+              fieldKey: field.effectiveFieldKey,
+              defaultValue: field.defaultValue,
+              placeholder: field.placeholder,
+              formContext: formContext,
+            )
           : null;
       return _buildSignaturePdfBox(
         title: parsedLabel.isNotEmpty
@@ -1012,32 +1015,37 @@ class MedSpaPdfGenerator {
         final roleKey = field.signerRole.value;
         final key = field.effectiveFieldKey;
         final isAutoAdmin = field.signerRole.isAutoSignedByDefault;
+        final isCanonicalAdmin =
+            !isAutoAdmin ||
+            SkinSyncDefaultAdminSigner.isCanonicalAdminSignatureKey(key);
         final rawCandidate =
             submission.signatures[key] ??
             submission.responses[key]?.toString() ??
             submission.responses[field.id]?.toString() ??
-            submission.signatures[roleKey];
+            (isCanonicalAdmin ? submission.signatures[roleKey] : null);
         final raw = SkinSyncSignatureCodec.hasSignatureValue(rawCandidate)
             ? rawCandidate
             : (isAutoAdmin
-                  ? (formContext
-                            .resolveValue('form.skinsync_signer_name')
-                            ?.toString() ??
-                        SkinSyncDefaultAdminSigner.name)
+                  ? SkinSyncDefaultAdminSigner.resolveSignatureName(
+                      fieldKey: key,
+                      defaultValue: field.defaultValue,
+                      formContext: formContext,
+                    )
                   : null);
-        final rawCreds = submission.signerRecords[roleKey]?.signerCredentials
-            ?.trim();
-        final resolvedContextTitle = formContext
-            .resolveValue('form.skinsync_signer_title')
-            ?.toString()
-            .trim();
+        final rawCreds =
+            submission.signerRecords[key]?.signerCredentials?.trim() ??
+            (isCanonicalAdmin
+                ? submission.signerRecords[roleKey]?.signerCredentials?.trim()
+                : null);
         final designation = isAutoAdmin
             ? ((rawCreds != null && rawCreds.isNotEmpty)
                   ? rawCreds
-                  : ((resolvedContextTitle != null &&
-                            resolvedContextTitle.isNotEmpty)
-                        ? resolvedContextTitle
-                        : SkinSyncDefaultAdminSigner.title))
+                  : SkinSyncDefaultAdminSigner.resolveSignatureTitle(
+                      fieldKey: key,
+                      defaultValue: field.defaultValue,
+                      placeholder: field.placeholder,
+                      formContext: formContext,
+                    ))
             : rawCreds;
         final resolvedLabel = _resolve(field.label, formContext).trim();
         entries.add(

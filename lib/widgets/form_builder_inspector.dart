@@ -1,5 +1,6 @@
 import 'package:skinsync_ui_kit/skinsync_ui_kit.dart';
 import '../catalog/form_widget_catalog.dart';
+import '../models/form_context.dart';
 import '../models/form_delivery_policy.dart';
 import '../models/form_schema.dart';
 import 'form_delivery_policy_widgets.dart';
@@ -623,7 +624,10 @@ class SkinSyncFormInspector extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Auto-filled everywhere as Yasser Almanaseer (HIPAA Compliance Officer). Locked in all form viewers & PDFs; does not wait for manual admin signing.',
+                    'Auto-filled everywhere as '
+                    '${SkinSyncDefaultAdminSigner.resolveSignatureName(fieldKey: field.effectiveFieldKey, defaultValue: field.defaultValue)} '
+                    '(${SkinSyncDefaultAdminSigner.resolveSignatureTitle(fieldKey: field.effectiveFieldKey, defaultValue: field.defaultValue, placeholder: field.placeholder)}). '
+                    'Locked in all form viewers & PDFs; does not wait for manual admin signing.',
                     style: SkinSyncFormUi.textStyle(
                       size: 11.5,
                       weight: FontWeight.w500,

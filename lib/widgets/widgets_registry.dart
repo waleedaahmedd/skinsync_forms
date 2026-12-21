@@ -361,7 +361,9 @@ class FormWidgetRendererDispatcher {
     return InputDecoration(
       labelText: field.label + (field.isRequired ? ' *' : ''),
       labelStyle: CustomFonts.interGrey14w400,
-      hintText: field.placeholder,
+      hintText: field.type == FormDynamicFieldType.signature
+          ? null
+          : field.placeholder,
       hintStyle: CustomFonts.interGrey13w400,
       helperText: field.helpText,
       helperStyle: CustomFonts.interGrey12w400,
@@ -1112,8 +1114,12 @@ class FormWidgetRendererDispatcher {
     FormContextHolder? formContext,
   }) {
     final signerDesignation = field.signerRole.isAutoSignedByDefault
-        ? (formContext?.resolveValue('form.skinsync_signer_title')?.toString() ??
-              SkinSyncSignatureCodec.defaultAdminSignatureTitle)
+        ? SkinSyncDefaultAdminSigner.resolveSignatureTitle(
+            fieldKey: field.effectiveFieldKey,
+            defaultValue: field.defaultValue,
+            placeholder: field.placeholder,
+            formContext: formContext,
+          )
         : null;
     return Padding(
       padding: EdgeInsets.only(bottom: context.h(16)),

@@ -284,9 +284,13 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
       for (final f in sec.fields) {
         if (f.type == FormDynamicFieldType.signature &&
             f.signerRole.isAutoSignedByDefault) {
-          _previewAnswers[f.id] = SkinSyncDefaultAdminSigner.name;
-          _previewAnswers[f.effectiveFieldKey] =
-              SkinSyncDefaultAdminSigner.name;
+          final preStampedName =
+              SkinSyncDefaultAdminSigner.resolveSignatureName(
+                fieldKey: f.effectiveFieldKey,
+                defaultValue: f.defaultValue,
+              );
+          _previewAnswers[f.id] = preStampedName;
+          _previewAnswers[f.effectiveFieldKey] = preStampedName;
           continue;
         }
         if (SkinSyncDefaultAdminSigner.isSignerNameKey(f.effectiveFieldKey) ||

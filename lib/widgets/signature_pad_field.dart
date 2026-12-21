@@ -521,7 +521,10 @@ class SkinSyncSignaturePadField extends StatelessWidget {
     final isAutoAdmin = field.signerRole.isAutoSignedByDefault;
     final rawCandidate = value?.toString().trim() ?? '';
     final rawStr = (rawCandidate.isEmpty && isAutoAdmin)
-        ? SkinSyncSignatureCodec.defaultAdminSignatureName
+        ? SkinSyncDefaultAdminSigner.resolveSignatureName(
+            fieldKey: field.effectiveFieldKey,
+            defaultValue: field.defaultValue,
+          )
         : rawCandidate;
     final signatureBytes = SkinSyncSignatureCodec.decodeBytes(rawStr);
     final legacyStamp = SkinSyncSignatureCodec.extractLegacyTextStamp(rawStr);
@@ -641,7 +644,11 @@ class SkinSyncSignaturePadField extends StatelessWidget {
         (signerDesignation != null && signerDesignation!.trim().isNotEmpty)
         ? signerDesignation!.trim()
         : (isAutoAdmin
-              ? SkinSyncSignatureCodec.defaultAdminSignatureTitle
+              ? SkinSyncDefaultAdminSigner.resolveSignatureTitle(
+                  fieldKey: field.effectiveFieldKey,
+                  defaultValue: field.defaultValue,
+                  placeholder: field.placeholder,
+                )
               : null);
 
     return Column(

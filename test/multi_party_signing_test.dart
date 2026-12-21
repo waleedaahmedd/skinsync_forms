@@ -680,5 +680,117 @@ void main() {
         expect(String.fromCharCodes(pdfBytes.take(5)), '%PDF-');
       },
     );
+
+    testWidgets(
+      'Dual pre-stamped executive signatures preserve Victoria Almanaseer (CEO) alongside canonical Yasser Almanaseer',
+      (tester) async {
+        final dualExecForm = FormDefinitionModel(
+          id: 205,
+          name: 'Minimum Necessary PHI Access Matrix',
+          version: 'v1.0',
+          sections: <FormSectionModel>[
+            FormSectionModel(
+              id: 'sec_exec_approval',
+              title: 'Executive & Privacy Officer Approval',
+              fields: <FormDynamicFieldModel>[
+                const FormDynamicFieldModel(
+                  id: 'f_ceo_sig',
+                  fieldKey: 'form.skinsync_ceo_signature',
+                  label: 'Victoria Almanaseer, Chief Executive Officer',
+                  placeholder: 'Chief Executive Officer',
+                  defaultValue: 'Victoria Almanaseer',
+                  type: FormDynamicFieldType.signature,
+                  isRequired: true,
+                  isReadOnly: true,
+                  signerRole: FormSignerRole.skinsyncAdmin,
+                  rolePermissions: FieldRolePermissions.skinsyncAdminSignature,
+                ),
+                const FormDynamicFieldModel(
+                  id: 'f_admin_sig',
+                  fieldKey: 'form.skinsync_admin_signature',
+                  label: 'Yasser Almanaseer, CFO and Privacy Officer',
+                  defaultValue: 'Yasser Almanaseer',
+                  type: FormDynamicFieldType.signature,
+                  isRequired: true,
+                  isReadOnly: true,
+                  signerRole: FormSignerRole.skinsyncAdmin,
+                  rolePermissions: FieldRolePermissions.skinsyncAdminSignature,
+                ),
+              ],
+            ),
+          ],
+        );
+
+        final rendererKey = GlobalKey<SkinSyncFormRendererState>();
+        FormSubmissionResult? submitted;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SkinSyncFormRenderer(
+                key: rendererKey,
+                formDefinition: dualExecForm,
+                formContext: const FormContextHolder(),
+                audienceRole: FormAudienceRole.superAdmin,
+                onSubmissionResult: (res) => submitted = res,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          rendererKey.currentState!.currentValues['form.skinsync_ceo_signature'],
+          'Victoria Almanaseer',
+        );
+        expect(
+          rendererKey
+              .currentState!
+              .currentValues['form.skinsync_admin_signature'],
+          'Yasser Almanaseer',
+        );
+        expect(find.text('Victoria Almanaseer'), findsOneWidget);
+        expect(find.text('Chief Executive Officer'), findsOneWidget);
+        expect(find.text('Yasser Almanaseer'), findsOneWidget);
+        expect(find.text('HIPAA Compliance Officer'), findsOneWidget);
+
+        expect(rendererKey.currentState!.validateAndSubmit(), isTrue);
+        expect(submitted, isNotNull);
+        expect(
+          submitted!.signatures['form.skinsync_ceo_signature'],
+          'Victoria Almanaseer',
+        );
+        expect(
+          submitted!.signatures['form.skinsync_admin_signature'],
+          'Yasser Almanaseer',
+        );
+        expect(
+          submitted!.signatures['skinsync_admin'],
+          'Yasser Almanaseer',
+        );
+        expect(
+          submitted!
+              .submission
+              .signerRecords['form.skinsync_ceo_signature']
+              ?.signerCredentials,
+          'Chief Executive Officer',
+        );
+        expect(
+          submitted!
+              .submission
+              .signerRecords['skinsync_admin']
+              ?.signerCredentials,
+          'HIPAA Compliance Officer',
+        );
+
+        final pdfBytes = await MedSpaPdfGenerator.generateFormPdf(
+          formDefinition: dualExecForm,
+          submission: submitted!.submission,
+          formContext: const FormContextHolder(),
+        );
+        expect(pdfBytes, isNotEmpty);
+        expect(String.fromCharCodes(pdfBytes.take(5)), '%PDF-');
+      },
+    );
   });
 }

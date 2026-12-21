@@ -203,16 +203,28 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
           if (SkinSyncSignatureCodec.hasSignatureValue(initialSig)) {
             _formValues[fieldKey] = initialSig;
           } else {
+            final isCanonicalAdmin =
+                !field.signerRole.isAutoSignedByDefault ||
+                SkinSyncDefaultAdminSigner.isCanonicalAdminSignatureKey(
+                  fieldKey,
+                );
             final existingSig =
                 existingSignatures[fieldKey] ??
                 existingSignatures[field.id] ??
-                existingSignatures[field.signerRole.value];
+                (isCanonicalAdmin
+                    ? existingSignatures[field.signerRole.value]
+                    : null);
             if (SkinSyncSignatureCodec.hasSignatureValue(existingSig)) {
               _formValues[fieldKey] = existingSig;
             } else if (field.signerRole.isAutoSignedByDefault) {
-              // Universally pre-fill SkinSync Admin / Authorized Representative
-              // signature across all viewer roles and read-only / preview modes.
-              _formValues[fieldKey] = _resolvedAdminSignerName;
+              // Universally pre-fill SkinSync Admin / Executive pre-stamped
+              // signatures across all viewer roles and read-only / preview modes.
+              _formValues[fieldKey] =
+                  SkinSyncDefaultAdminSigner.resolveSignatureName(
+                    fieldKey: fieldKey,
+                    defaultValue: field.defaultValue,
+                    formContext: widget.formContext,
+                  );
             }
           }
         } else {
@@ -423,26 +435,58 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
           if (!SkinSyncSignatureCodec.hasSignatureValue(strVal)) continue;
           final role = field.signerRole;
           final roleKey = role.value;
-          extractedSignatures[roleKey] = strVal;
           extractedSignatures[key] = strVal;
           completedSet.add(role);
 
           if (role.isAutoSignedByDefault) {
-            signerRecords[roleKey] = FormSignerRecord(
-              role: role,
-              signerName: resolvedAdminName,
-              signerCredentials: resolvedAdminTitle,
-              signedAt: signerRecords[roleKey]?.signedAt ?? now,
-              signatureData: strVal,
-            );
-          } else if (!signerRecords.containsKey(roleKey) ||
-              role.matchesAudienceRole(widget.audienceRole)) {
-            signerRecords[roleKey] = FormSignerRecord(
-              role: role,
-              signerName: submittedByName,
-              signedAt: now,
-              signatureData: strVal,
-            );
+            final isCanonical =
+                SkinSyncDefaultAdminSigner.isCanonicalAdminSignatureKey(key);
+            final fieldSignerName =
+                SkinSyncDefaultAdminSigner.resolveSignatureName(
+                  fieldKey: key,
+                  defaultValue: field.defaultValue,
+                  formContext: widget.formContext,
+                );
+            final fieldSignerTitle =
+                SkinSyncDefaultAdminSigner.resolveSignatureTitle(
+                  fieldKey: key,
+                  defaultValue: field.defaultValue,
+                  placeholder: field.placeholder,
+                  formContext: widget.formContext,
+                );
+            if (isCanonical || !extractedSignatures.containsKey(roleKey)) {
+              extractedSignatures[roleKey] = isCanonical
+                  ? strVal
+                  : resolvedAdminName;
+            }
+            if (isCanonical) {
+              signerRecords[roleKey] = FormSignerRecord(
+                role: role,
+                signerName: resolvedAdminName,
+                signerCredentials: resolvedAdminTitle,
+                signedAt: signerRecords[roleKey]?.signedAt ?? now,
+                signatureData: strVal,
+              );
+            } else {
+              signerRecords[key] = FormSignerRecord(
+                role: role,
+                signerName: fieldSignerName,
+                signerCredentials: fieldSignerTitle,
+                signedAt: signerRecords[key]?.signedAt ?? now,
+                signatureData: strVal,
+              );
+            }
+          } else {
+            extractedSignatures[roleKey] = strVal;
+            if (!signerRecords.containsKey(roleKey) ||
+                role.matchesAudienceRole(widget.audienceRole)) {
+              signerRecords[roleKey] = FormSignerRecord(
+                role: role,
+                signerName: submittedByName,
+                signedAt: now,
+                signatureData: strVal,
+              );
+            }
           }
         } else if (field.type == FormDynamicFieldType.initials) {
           extractedInitials[key] = strVal;
