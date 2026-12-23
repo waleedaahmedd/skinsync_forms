@@ -652,7 +652,11 @@ class MedSpaPdfGenerator {
     if (field.type == FormDynamicFieldType.dynamicDataTable &&
         field.tableConfig != null &&
         field.tableConfig!.columns.isNotEmpty) {
-      return _buildStructuredDataTablePdfWidget(field, formContext);
+      return _buildStructuredDataTablePdfWidget(
+        field,
+        formContext,
+        fieldValue: val,
+      );
     }
 
     if (field.type == FormDynamicFieldType.signature) {
@@ -730,30 +734,52 @@ class MedSpaPdfGenerator {
 
   static pw.Widget _buildStructuredDataTablePdfWidget(
     FormDynamicFieldModel field,
-    FormContextHolder formContext,
-  ) {
+    FormContextHolder formContext, {
+    dynamic fieldValue,
+  }) {
     final cfg = field.tableConfig!;
     final summaryRows = cfg.rows.where((r) => r.isSummary).toList();
     final templateDataRows = cfg.rows.where((r) => !r.isSummary).toList();
 
     List<DataTableRowSpec> dataRows = templateDataRows;
-    final srcKey = cfg.dynamicRowsSourceKey?.trim();
-    if (srcKey != null && srcKey.isNotEmpty) {
-      final raw = formContext.resolveValue(srcKey);
-      if (raw is List && raw.isNotEmpty) {
-        final mapped = <DataTableRowSpec>[];
-        for (var idx = 0; idx < raw.length; idx++) {
-          final item = raw[idx];
-          if (item is Map) {
-            final cells = cfg.columns.map((col) {
-              final v = item[col.key];
-              return v != null ? v.toString() : '';
-            }).toList();
-            mapped.add(DataTableRowSpec(id: 'dyn_${idx + 1}', cells: cells));
+    if (fieldValue is List && fieldValue.isNotEmpty) {
+      final submittedMapped = <DataTableRowSpec>[];
+      for (var idx = 0; idx < fieldValue.length; idx++) {
+        final item = fieldValue[idx];
+        if (item is Map) {
+          final cells = cfg.columns.map((col) {
+            final v = item[col.key];
+            return v != null ? v.toString().trim() : '';
+          }).toList();
+          if (cells.any((c) => c.isNotEmpty)) {
+            submittedMapped.add(
+              DataTableRowSpec(id: 'sub_${idx + 1}', cells: cells),
+            );
           }
         }
-        if (mapped.isNotEmpty) {
-          dataRows = mapped;
+      }
+      if (submittedMapped.isNotEmpty) {
+        dataRows = submittedMapped;
+      }
+    } else {
+      final srcKey = cfg.dynamicRowsSourceKey?.trim();
+      if (srcKey != null && srcKey.isNotEmpty) {
+        final raw = formContext.resolveValue(srcKey);
+        if (raw is List && raw.isNotEmpty) {
+          final mapped = <DataTableRowSpec>[];
+          for (var idx = 0; idx < raw.length; idx++) {
+            final item = raw[idx];
+            if (item is Map) {
+              final cells = cfg.columns.map((col) {
+                final v = item[col.key];
+                return v != null ? v.toString() : '';
+              }).toList();
+              mapped.add(DataTableRowSpec(id: 'dyn_${idx + 1}', cells: cells));
+            }
+          }
+          if (mapped.isNotEmpty) {
+            dataRows = mapped;
+          }
         }
       }
     }
@@ -784,6 +810,22 @@ class MedSpaPdfGenerator {
                 ),
               )
               .toList(),
+        ),
+      if (allRows.isEmpty)
+        pw.TableRow(
+          children: cfg.columns.asMap().entries.map((entry) {
+            return pw.Padding(
+              padding: const pw.EdgeInsets.all(6),
+              child: pw.Text(
+                entry.key == 0 ? _resolve(cfg.emptyMessage, formContext) : '',
+                style: pw.TextStyle(
+                  fontSize: 8.5,
+                  fontStyle: pw.FontStyle.italic,
+                  color: PdfColors.grey600,
+                ),
+              ),
+            );
+          }).toList(),
         ),
       ...allRows.map(
         (row) => pw.TableRow(

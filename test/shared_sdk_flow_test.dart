@@ -32,11 +32,12 @@ void main() {
         '../form_templates/Master BAA.md',
         '../form_templates/SS-013_Reciprocal_Business_Associate_Agreement_2026.md',
         '../form_templates/SS-014_Reciprocal_Clinic_Data_Use_and_Participation_Addendum_2026-08-23.md',
+        '../form_templates/SkinSync_New_Patient_Intake.md',
       ];
 
       expect(FormWidgetLibraryCategory.values.length, 7);
       expect(FormWidgetLibraryCatalog.allWidgets.length, 35);
-      expect(FormWidgetLibraryCatalog.templateBindingKeys.length, 85);
+      expect(FormWidgetLibraryCatalog.templateBindingKeys.length, 105);
       expect(FormWidgetLibraryCatalog.templateBindingNamespaces.length, 5);
 
       final grouped = FormWidgetLibraryCatalog.groupedByCategory();

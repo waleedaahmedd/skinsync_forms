@@ -1101,8 +1101,14 @@ enum PatientProfileKey {
   patientId('patient.id', 'Patient: Unique ID', 'Patient'),
   fullName('patient.full_name', 'Patient: Full Name', 'Patient'),
   firstName('patient.first_name', 'Patient: First Name', 'Patient'),
+  middleName('patient.middle_name', 'Patient: Middle Name', 'Patient'),
   middleInitial('patient.middle_initial', 'Patient: Middle Initial', 'Patient'),
   lastName('patient.last_name', 'Patient: Last Name', 'Patient'),
+  preferredName(
+    'patient.preferred_name',
+    'Patient: Preferred Name',
+    'Patient',
+  ),
   dateOfBirth('patient.date_of_birth', 'Patient: Date of Birth', 'Patient'),
   patientAge('patient.age', 'Patient: Age (Derived from DOB)', 'Patient'),
   patientGender('patient.gender', 'Patient: Gender', 'Patient'),
@@ -1115,12 +1121,82 @@ enum PatientProfileKey {
   city('patient.city', 'Patient: City', 'Patient'),
   state('patient.state', 'Patient: State', 'Patient'),
   zip('patient.zip', 'Patient: ZIP / Postal Code', 'Patient'),
+  preferredLanguage(
+    'patient.preferred_language',
+    'Patient: Preferred Language',
+    'Patient',
+  ),
+  appointmentReminders(
+    'patient.appointment_reminders',
+    'Patient: Appointment Reminders',
+    'Patient',
+  ),
   title('patient.title', 'Patient: Title (Mr/Ms/Dr)', 'Patient'),
   location('patient.location', 'Patient: Location/City', 'Patient'),
   country('patient.country', 'Patient: Country', 'Patient'),
   patientEmergencyContact(
     'patient.emergency_contact',
     'Patient: Emergency Contact',
+    'Patient',
+  ),
+  emergencyContactName(
+    'patient.emergency_contact_name',
+    'Patient: Emergency Contact Name',
+    'Patient',
+  ),
+  emergencyContactRelationship(
+    'patient.emergency_contact_relationship',
+    'Patient: Emergency Contact Relationship',
+    'Patient',
+  ),
+  emergencyContactPhone(
+    'patient.emergency_contact_phone',
+    'Patient: Emergency Contact Phone',
+    'Patient',
+  ),
+  photoIdStatus(
+    'patient.photo_id_status',
+    'Patient: Photo ID Status (My Profile)',
+    'Patient',
+  ),
+  insuranceCardStatus(
+    'patient.insurance_card_status',
+    'Patient: Insurance Card Status (My Profile)',
+    'Patient',
+  ),
+  paymentPreference(
+    'patient.payment_preference',
+    'Patient: Payment Preference',
+    'Patient',
+  ),
+  insuranceInsurer(
+    'patient.insurance_insurer',
+    'Patient: Insurance Insurer / Plan',
+    'Patient',
+  ),
+  insuranceMemberId(
+    'patient.insurance_member_id',
+    'Patient: Insurance Member ID',
+    'Patient',
+  ),
+  insuranceGroupNumber(
+    'patient.insurance_group_number',
+    'Patient: Insurance Group Number',
+    'Patient',
+  ),
+  insurancePolicyholderName(
+    'patient.insurance_policyholder_name',
+    'Patient: Insurance Policyholder Name',
+    'Patient',
+  ),
+  insurancePolicyholderDob(
+    'patient.insurance_policyholder_dob',
+    'Patient: Insurance Policyholder DOB',
+    'Patient',
+  ),
+  insurancePolicyholderRelationship(
+    'patient.insurance_policyholder_relationship',
+    'Patient: Policyholder Relationship',
     'Patient',
   ),
   patientKnownAllergies(
@@ -1136,9 +1212,19 @@ enum PatientProfileKey {
     'Clinical',
   ),
   clinicalAllergies('clinical.allergies', 'Clinical: Allergies', 'Clinical'),
+  clinicalAllergiesEntries(
+    'clinical.allergies_entries',
+    'Clinical: Allergies & Sensitivities Table',
+    'Clinical',
+  ),
   clinicalMedications(
     'clinical.medications',
     'Clinical: Active Medications',
+    'Clinical',
+  ),
+  clinicalMedicationsEntries(
+    'clinical.medications_entries',
+    'Clinical: Medications & Supplements Table',
     'Clinical',
   ),
   clinicalConditions(
@@ -1146,9 +1232,19 @@ enum PatientProfileKey {
     'Clinical: Medical Conditions',
     'Clinical',
   ),
+  clinicalConditionsEntries(
+    'clinical.conditions_entries',
+    'Clinical: Medical Conditions Table',
+    'Clinical',
+  ),
   clinicalPreviousSurgeries(
     'clinical.previous_surgeries',
     'Clinical: Previous Surgeries',
+    'Clinical',
+  ),
+  clinicalSurgeriesTreatmentsEntries(
+    'clinical.surgeries_treatments_entries',
+    'Clinical: Surgeries & Previous Treatments Table',
     'Clinical',
   ),
   clinicalPregnancyNursing(
@@ -1672,10 +1768,14 @@ enum PatientProfileKey {
         return 'Sarah Johnson';
       case PatientProfileKey.firstName:
         return 'Sarah';
+      case PatientProfileKey.middleName:
+        return 'Marie';
       case PatientProfileKey.middleInitial:
         return 'M';
       case PatientProfileKey.lastName:
         return 'Johnson';
+      case PatientProfileKey.preferredName:
+        return 'Sarah';
       case PatientProfileKey.dateOfBirth:
         return '1995-08-12';
       case PatientProfileKey.patientAge:
@@ -1700,6 +1800,10 @@ enum PatientProfileKey {
         return 'IL';
       case PatientProfileKey.zip:
         return '60602';
+      case PatientProfileKey.preferredLanguage:
+        return 'English';
+      case PatientProfileKey.appointmentReminders:
+        return 'Text, Email';
       case PatientProfileKey.title:
         return 'Ms';
       case PatientProfileKey.location:
@@ -1708,18 +1812,50 @@ enum PatientProfileKey {
         return 'United States';
       case PatientProfileKey.patientEmergencyContact:
         return 'Michael Johnson (+1 555-987-6543)';
+      case PatientProfileKey.emergencyContactName:
+        return 'Michael Johnson';
+      case PatientProfileKey.emergencyContactRelationship:
+        return 'Spouse';
+      case PatientProfileKey.emergencyContactPhone:
+        return '+1 (555) 987-6543';
+      case PatientProfileKey.photoIdStatus:
+        return 'On file';
+      case PatientProfileKey.insuranceCardStatus:
+        return 'Both sides';
+      case PatientProfileKey.paymentPreference:
+        return 'Insurance';
+      case PatientProfileKey.insuranceInsurer:
+        return 'Blue Cross Blue Shield';
+      case PatientProfileKey.insuranceMemberId:
+        return 'XYZ987654321';
+      case PatientProfileKey.insuranceGroupNumber:
+        return 'GRP-44210';
+      case PatientProfileKey.insurancePolicyholderName:
+        return 'Sarah Johnson';
+      case PatientProfileKey.insurancePolicyholderDob:
+        return '08/12/1995';
+      case PatientProfileKey.insurancePolicyholderRelationship:
+        return 'Self';
       case PatientProfileKey.patientKnownAllergies:
         return 'No Known Drug or Latex Allergies';
       case PatientProfileKey.clinicalMedicalHistory:
         return 'No history of keloids, bleeding disorders, or autoimmune disease.';
       case PatientProfileKey.clinicalAllergies:
         return 'None reported (NKDA)';
+      case PatientProfileKey.clinicalAllergiesEntries:
+        return 'Lidocaine (mild redness, mild)';
       case PatientProfileKey.clinicalMedications:
         return 'Multivitamin daily';
+      case PatientProfileKey.clinicalMedicationsEntries:
+        return 'Daily Multivitamin (Supplement, 1 tab daily, Active)';
       case PatientProfileKey.clinicalConditions:
         return 'Mild dynamic glabellar & forehead rhytids';
+      case PatientProfileKey.clinicalConditionsEntries:
+        return 'Rosacea (Current, mild facial flushing since 2022)';
       case PatientProfileKey.clinicalPreviousSurgeries:
         return 'None';
+      case PatientProfileKey.clinicalSurgeriesTreatmentsEntries:
+        return 'Botox - Glabella (2025, no complications)';
       case PatientProfileKey.clinicalPregnancyNursing:
         return 'No';
       case PatientProfileKey.clinicalSkinType:
@@ -2395,6 +2531,7 @@ class DataTableColumnSpec {
     required this.header,
     this.flex = 1,
     this.align = 'left',
+    this.placeholder,
   });
 
   factory DataTableColumnSpec.fromJson(Map<String, dynamic> json) {
@@ -2403,6 +2540,7 @@ class DataTableColumnSpec {
       header: json['header']?.toString() ?? '',
       flex: (json['flex'] as num?)?.toInt() ?? 1,
       align: json['align']?.toString().toLowerCase() ?? 'left',
+      placeholder: json['placeholder']?.toString(),
     );
   }
 
@@ -2410,12 +2548,15 @@ class DataTableColumnSpec {
   final String header;
   final int flex;
   final String align;
+  final String? placeholder;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'key': key,
     'header': header,
     if (flex != 1) 'flex': flex,
     if (align != 'left') 'align': align,
+    if (placeholder != null && placeholder!.trim().isNotEmpty)
+      'placeholder': placeholder,
   };
 }
 
@@ -2459,8 +2600,9 @@ class DataTableRowSpec {
 /// Reusable configuration for `FormDynamicFieldType.dynamicDataTable`.
 ///
 /// Renders structured multi-column tables (e.g. completed-treatment invoices,
-/// clinic packet manifests, clinical summaries) consistently across the Form
-/// Renderer, App Preview, and A4 PDF Generator.
+/// clinic packet manifests, clinical summaries, and signer-editable intake
+/// tables) consistently across the Form Renderer, App Preview, and A4 PDF
+/// Generator.
 class DataTableConfig {
   const DataTableConfig({
     this.columns = const <DataTableColumnSpec>[],
@@ -2468,6 +2610,9 @@ class DataTableConfig {
     this.dynamicRowsSourceKey,
     this.showHeaderRow = true,
     this.emptyMessage = 'No records available.',
+    this.allowUserEditing = false,
+    this.addRowLabel = 'Add Entry',
+    this.minRows = 0,
   });
 
   factory DataTableConfig.fromJson(Map<String, dynamic> json) {
@@ -2492,6 +2637,17 @@ class DataTableConfig {
       emptyMessage:
           (json['empty_message'] ?? json['emptyMessage'])?.toString() ??
           'No records available.',
+      allowUserEditing:
+          json['allow_user_editing'] as bool? ??
+          json['allowUserEditing'] as bool? ??
+          false,
+      addRowLabel:
+          (json['add_row_label'] ?? json['addRowLabel'])?.toString() ??
+          'Add Entry',
+      minRows:
+          (json['min_rows'] as num?)?.toInt() ??
+          (json['minRows'] as num?)?.toInt() ??
+          0,
     );
   }
 
@@ -2500,6 +2656,9 @@ class DataTableConfig {
   final String? dynamicRowsSourceKey;
   final bool showHeaderRow;
   final String emptyMessage;
+  final bool allowUserEditing;
+  final String addRowLabel;
+  final int minRows;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'columns': columns.map((e) => e.toJson()).toList(),
@@ -2508,6 +2667,9 @@ class DataTableConfig {
       'dynamic_rows_source_key': dynamicRowsSourceKey,
     if (!showHeaderRow) 'show_header_row': showHeaderRow,
     if (emptyMessage != 'No records available.') 'empty_message': emptyMessage,
+    if (allowUserEditing) 'allow_user_editing': allowUserEditing,
+    if (addRowLabel != 'Add Entry') 'add_row_label': addRowLabel,
+    if (minRows > 0) 'min_rows': minRows,
   };
 
   DataTableConfig copyWith({
@@ -2516,6 +2678,9 @@ class DataTableConfig {
     String? dynamicRowsSourceKey,
     bool? showHeaderRow,
     String? emptyMessage,
+    bool? allowUserEditing,
+    String? addRowLabel,
+    int? minRows,
     bool clearDynamicRowsSourceKey = false,
   }) {
     return DataTableConfig(
@@ -2526,6 +2691,9 @@ class DataTableConfig {
           : (dynamicRowsSourceKey ?? this.dynamicRowsSourceKey),
       showHeaderRow: showHeaderRow ?? this.showHeaderRow,
       emptyMessage: emptyMessage ?? this.emptyMessage,
+      allowUserEditing: allowUserEditing ?? this.allowUserEditing,
+      addRowLabel: addRowLabel ?? this.addRowLabel,
+      minRows: minRows ?? this.minRows,
     );
   }
 }

@@ -8,14 +8,48 @@ class FormsValidationEngine {
     dynamic value, {
     bool forceRequired = false,
   }) {
+    final isEditableTable =
+        field.type == FormDynamicFieldType.dynamicDataTable &&
+        field.tableConfig?.allowUserEditing == true &&
+        !field.isReadOnly;
+
     if (field.type.isDisplayOnlyLayout ||
         field.type == FormDynamicFieldType.paymentAuthorizationSummary ||
         (field.type == FormDynamicFieldType.dynamicDataTable &&
+            !isEditableTable &&
             (field.tableConfig != null || field.isReadOnly))) {
       return null;
     }
 
     final isRequired = field.isRequired || forceRequired;
+
+    if (isEditableTable) {
+      if (!isRequired) {
+        return null;
+      }
+      final cfg = field.tableConfig!;
+      final requiredRows = cfg.minRows > 0 ? cfg.minRows : 1;
+      var filledRows = 0;
+      if (value is List) {
+        for (final item in value) {
+          if (item is Map) {
+            final hasAnyCell = item.values.any(
+              (v) => v != null && v.toString().trim().isNotEmpty,
+            );
+            if (hasAnyCell) {
+              filledRows++;
+            }
+          } else if (item != null && item.toString().trim().isNotEmpty) {
+            filledRows++;
+          }
+        }
+      }
+      if (filledRows < requiredRows) {
+        return field.validationRules?.customErrorMessage ??
+            'Please add at least $requiredRows completed entry in ${field.label}.';
+      }
+      return null;
+    }
 
     if (field.type == FormDynamicFieldType.policyDisclosureBlock) {
       final requireAck = field.policyConfig?.requireAcknowledgment ?? false;

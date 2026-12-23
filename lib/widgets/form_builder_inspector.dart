@@ -1701,6 +1701,52 @@ class SkinSyncFormInspector extends StatelessWidget {
             ),
           ),
         ),
+        Material(
+          type: MaterialType.transparency,
+          child: SwitchListTile.adaptive(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              'Editable by Signer',
+              style: SkinSyncFormUi.textStyle(size: 12),
+            ),
+            subtitle: Text(
+              'Lets the patient add and fill structured rows',
+              style: SkinSyncFormUi.textStyle(
+                size: 10.5,
+                color: CustomColors.grey,
+              ),
+            ),
+            value: cfg.allowUserEditing,
+            onChanged: (v) => onUpdateField(
+              field.copyWith(
+                isReadOnly: !v,
+                tableConfig: cfg.copyWith(allowUserEditing: v),
+              ),
+            ),
+          ),
+        ),
+        if (cfg.allowUserEditing) ...<Widget>[
+          const SizedBox(height: 8),
+          _labeledField(
+            label: 'Add Row Button Label',
+            child: TextFormField(
+              key: ValueKey<String>('${field.id}_table_add_label'),
+              initialValue: cfg.addRowLabel,
+              style: SkinSyncFormUi.textStyle(size: 12.5),
+              decoration: SkinSyncFormUi.inputDecoration(
+                hintText: 'e.g. Add Medical Condition',
+              ),
+              onChanged: (val) => onUpdateField(
+                field.copyWith(
+                  tableConfig: cfg.copyWith(
+                    addRowLabel: val.trim().isEmpty ? 'Add Entry' : val,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }

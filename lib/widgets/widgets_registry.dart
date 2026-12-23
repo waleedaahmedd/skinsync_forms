@@ -1345,32 +1345,54 @@ class FormWidgetRendererDispatcher {
 
   static List<DataTableRowSpec> _resolveStructuredTableRows(
     DataTableConfig cfg,
-    FormContextHolder? formContext,
-  ) {
+    FormContextHolder? formContext, {
+    dynamic submittedValue,
+  }) {
     final summaryRows = cfg.rows.where((r) => r.isSummary).toList();
     final templateDataRows = cfg.rows.where((r) => !r.isSummary).toList();
 
     List<DataTableRowSpec> resolvedDataRows = templateDataRows;
-    final srcKey = cfg.dynamicRowsSourceKey?.trim();
-    if (srcKey != null && srcKey.isNotEmpty && formContext != null) {
-      final raw = formContext.resolveValue(srcKey);
-      if (raw is List && raw.isNotEmpty) {
-        final mapped = <DataTableRowSpec>[];
-        for (var idx = 0; idx < raw.length; idx++) {
-          final item = raw[idx];
-          if (item is Map) {
-            final cells = cfg.columns.map((col) {
-              final v = item[col.key];
-              if (v != null && v.toString().trim().isNotEmpty) {
-                return v.toString();
-              }
-              return '';
-            }).toList();
-            mapped.add(DataTableRowSpec(id: 'dyn_${idx + 1}', cells: cells));
+    if (submittedValue is List && submittedValue.isNotEmpty) {
+      final submittedMapped = <DataTableRowSpec>[];
+      for (var idx = 0; idx < submittedValue.length; idx++) {
+        final item = submittedValue[idx];
+        if (item is Map) {
+          final cells = cfg.columns.map((col) {
+            final v = item[col.key];
+            return v != null ? v.toString().trim() : '';
+          }).toList();
+          if (cells.any((c) => c.isNotEmpty)) {
+            submittedMapped.add(
+              DataTableRowSpec(id: 'sub_${idx + 1}', cells: cells),
+            );
           }
         }
-        if (mapped.isNotEmpty) {
-          resolvedDataRows = mapped;
+      }
+      if (submittedMapped.isNotEmpty) {
+        resolvedDataRows = submittedMapped;
+      }
+    } else {
+      final srcKey = cfg.dynamicRowsSourceKey?.trim();
+      if (srcKey != null && srcKey.isNotEmpty && formContext != null) {
+        final raw = formContext.resolveValue(srcKey);
+        if (raw is List && raw.isNotEmpty) {
+          final mapped = <DataTableRowSpec>[];
+          for (var idx = 0; idx < raw.length; idx++) {
+            final item = raw[idx];
+            if (item is Map) {
+              final cells = cfg.columns.map((col) {
+                final v = item[col.key];
+                if (v != null && v.toString().trim().isNotEmpty) {
+                  return v.toString();
+                }
+                return '';
+              }).toList();
+              mapped.add(DataTableRowSpec(id: 'dyn_${idx + 1}', cells: cells));
+            }
+          }
+          if (mapped.isNotEmpty) {
+            resolvedDataRows = mapped;
+          }
         }
       }
     }
@@ -1400,7 +1422,23 @@ class FormWidgetRendererDispatcher {
   ) {
     final tableCfg = field.tableConfig;
     if (tableCfg != null && tableCfg.columns.isNotEmpty) {
-      final rows = _resolveStructuredTableRows(tableCfg, formContext);
+      if (tableCfg.allowUserEditing && !isReadOnly) {
+        return _EditableStructuredDataTable(
+          key: ValueKey('editable_table_${field.id}'),
+          field: field,
+          config: tableCfg,
+          value: value,
+          onChanged: onChanged,
+          errorText: errorText,
+          formContext: formContext,
+        );
+      }
+
+      final rows = _resolveStructuredTableRows(
+        tableCfg,
+        formContext,
+        submittedValue: value,
+      );
       final resolvedTitle = _resolveTemplate(field.label, formContext).trim();
       final resolvedHelp = _resolveTemplate(
         field.helpText ?? '',
@@ -2610,6 +2648,306 @@ class _DocumentAccessCheckFieldState extends State<_DocumentAccessCheckField> {
                 ),
               ),
             ],
+            if (widget.errorText != null) ...<Widget>[
+              SizedBox(height: context.h(6)),
+              Text(widget.errorText!, style: CustomFonts.interRed12w400),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EditableStructuredDataTable extends StatefulWidget {
+  const _EditableStructuredDataTable({
+    super.key,
+    required this.field,
+    required this.config,
+    required this.value,
+    required this.onChanged,
+    required this.errorText,
+    required this.formContext,
+  });
+
+  final FormDynamicFieldModel field;
+  final DataTableConfig config;
+  final dynamic value;
+  final ValueChanged<dynamic> onChanged;
+  final String? errorText;
+  final FormContextHolder? formContext;
+
+  @override
+  State<_EditableStructuredDataTable> createState() =>
+      _EditableStructuredDataTableState();
+}
+
+class _EditableStructuredDataTableState
+    extends State<_EditableStructuredDataTable> {
+  late List<Map<String, String>> _rows;
+  int _rowGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _rows = _extractInitialRows(widget.value);
+  }
+
+  @override
+  void didUpdateWidget(covariant _EditableStructuredDataTable oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.field.id != widget.field.id) {
+      _rows = _extractInitialRows(widget.value);
+      _rowGeneration++;
+    }
+  }
+
+  Map<String, String> _emptyRow() => <String, String>{
+    for (final col in widget.config.columns) col.key: '',
+  };
+
+  List<Map<String, String>> _extractInitialRows(dynamic raw) {
+    final parsed = <Map<String, String>>[];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is Map) {
+          parsed.add(<String, String>{
+            for (final col in widget.config.columns)
+              col.key: item[col.key]?.toString() ?? '',
+          });
+        }
+      }
+    }
+    if (parsed.isEmpty) {
+      final initialCount = widget.config.minRows > 0 ? widget.config.minRows : 1;
+      for (var i = 0; i < initialCount; i++) {
+        parsed.add(_emptyRow());
+      }
+    }
+    return parsed;
+  }
+
+  void _emitRows() {
+    widget.onChanged(
+      _rows.map((r) => Map<String, String>.from(r)).toList(growable: false),
+    );
+  }
+
+  void _addRow() {
+    setState(() {
+      _rows.add(_emptyRow());
+    });
+    _emitRows();
+  }
+
+  void _removeRow(int index) {
+    final minKeep = widget.config.minRows > 0 ? widget.config.minRows : 1;
+    setState(() {
+      if (_rows.length <= minKeep) {
+        _rows[index] = _emptyRow();
+      } else {
+        _rows.removeAt(index);
+      }
+      _rowGeneration++;
+    });
+    _emitRows();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cfg = widget.config;
+    final resolvedTitle = FormWidgetRendererDispatcher._resolveTemplate(
+      widget.field.label,
+      widget.formContext,
+    ).trim();
+    final resolvedHelp = FormWidgetRendererDispatcher._resolveTemplate(
+      widget.field.helpText ?? '',
+      widget.formContext,
+    ).trim();
+    final minKeep = cfg.minRows > 0 ? cfg.minRows : 1;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: context.h(16)),
+      child: Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: CustomColors.white,
+          borderRadius: BorderRadius.circular(context.r(12)),
+          border: Border.all(
+            color: widget.errorText != null
+                ? CustomColors.red
+                : CustomColors.divider,
+          ),
+        ),
+        padding: EdgeInsets.all(context.w(12)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            if (resolvedTitle.isNotEmpty)
+              Text(
+                resolvedTitle + (widget.field.isRequired ? ' *' : ''),
+                style: CustomFonts.interDarkGrey14w600,
+              ),
+            if (resolvedHelp.isNotEmpty) ...<Widget>[
+              SizedBox(height: context.h(4)),
+              Text(resolvedHelp, style: CustomFonts.interGrey12w400),
+            ],
+            SizedBox(height: context.h(10)),
+            ..._rows.asMap().entries.map((entry) {
+              final rowIdx = entry.key;
+              final rowData = entry.value;
+              return Container(
+                key: ValueKey(
+                  '${widget.field.id}_row_${_rowGeneration}_$rowIdx',
+                ),
+                margin: EdgeInsets.only(bottom: context.h(10)),
+                padding: EdgeInsets.all(context.w(10)),
+                decoration: BoxDecoration(
+                  color: CustomColors.offWhite,
+                  borderRadius: BorderRadius.circular(context.r(10)),
+                  border: Border.all(color: CustomColors.divider),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Text(
+                          'Entry ${rowIdx + 1}',
+                          style: CustomFonts.interDarkGrey12w600.copyWith(
+                            color: CustomColors.navy,
+                          ),
+                        ),
+                        const Spacer(),
+                        TextButton.icon(
+                          key: ValueKey(
+                            'remove_row_${widget.field.id}_$rowIdx',
+                          ),
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: context.w(6),
+                              vertical: 0,
+                            ),
+                            minimumSize: const Size(0, 28),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () => _removeRow(rowIdx),
+                          icon: Icon(
+                            _rows.length <= minKeep
+                                ? Icons.backspace_outlined
+                                : Icons.delete_outline_rounded,
+                            size: 16,
+                            color: CustomColors.red,
+                          ),
+                          label: Text(
+                            _rows.length <= minKeep ? 'Clear' : 'Remove',
+                            style: CustomFonts.interRed12w400,
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: context.h(8)),
+                    ...cfg.columns.map((col) {
+                      final colHeader =
+                          FormWidgetRendererDispatcher._resolveTemplate(
+                            col.header,
+                            widget.formContext,
+                          );
+                      final colHint =
+                          col.placeholder != null &&
+                              col.placeholder!.trim().isNotEmpty
+                          ? col.placeholder!
+                          : 'Enter $colHeader';
+                      return Padding(
+                        padding: EdgeInsets.only(bottom: context.h(8)),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              colHeader,
+                              style: CustomFonts.interDarkGrey12w600,
+                            ),
+                            SizedBox(height: context.h(4)),
+                            TextFormField(
+                              key: ValueKey(
+                                'cell_${widget.field.id}_${_rowGeneration}_${rowIdx}_${col.key}',
+                              ),
+                              initialValue: rowData[col.key] ?? '',
+                              style: CustomFonts.interDarkGrey13w400,
+                              decoration: InputDecoration(
+                                hintText: colHint,
+                                hintStyle: CustomFonts.interGrey12w400,
+                                filled: true,
+                                fillColor: CustomColors.white,
+                                isDense: true,
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: context.w(10),
+                                  vertical: context.h(10),
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    context.r(8),
+                                  ),
+                                  borderSide: const BorderSide(
+                                    color: CustomColors.divider,
+                                  ),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    context.r(8),
+                                  ),
+                                  borderSide: const BorderSide(
+                                    color: CustomColors.divider,
+                                  ),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    context.r(8),
+                                  ),
+                                  borderSide: const BorderSide(
+                                    color: CustomColors.purple,
+                                    width: 1.4,
+                                  ),
+                                ),
+                              ),
+                              onChanged: (val) {
+                                _rows[rowIdx][col.key] = val;
+                                _emitRows();
+                              },
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              );
+            }),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: ValueKey('add_row_${widget.field.id}'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: CustomColors.purple,
+                  side: BorderSide(
+                    color: CustomColors.purple.withValues(alpha: 0.45),
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(context.r(10)),
+                  ),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.w(12),
+                    vertical: context.h(8),
+                  ),
+                ),
+                onPressed: _addRow,
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: Text(
+                  cfg.addRowLabel,
+                  style: CustomFonts.interPurple12w600,
+                ),
+              ),
+            ),
             if (widget.errorText != null) ...<Widget>[
               SizedBox(height: context.h(6)),
               Text(widget.errorText!, style: CustomFonts.interRed12w400),
