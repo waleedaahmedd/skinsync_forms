@@ -4,6 +4,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../bindings/binding_resolver.dart';
 import '../engine/conditional_logic_engine.dart';
 import '../engine/permission_resolver.dart';
+import '../engine/profile_sharing_subset_filter.dart';
 import '../models/form_context.dart';
 import '../models/form_schema.dart';
 import '../models/form_submission.dart';
@@ -1305,23 +1306,76 @@ class MedSpaPdfGenerator {
     Uint8List? clinicLogoBytes,
     bool includeListingDescription = false,
     FormAudienceRole? audienceRole,
+    ProfileSharingScopeSet? sharingScopes,
+    String? stampedClinicName,
   }) async {
-    final headerData = FormDocumentHeaderData.resolve(formContext);
+    final FilteredIntakeShareBundle? shareBundle = sharingScopes != null
+        ? ProfileSharingSubsetFilter.apply(
+            formDefinition: formDefinition,
+            scopes: sharingScopes,
+            responses: submission.responses,
+            formContext: formContext,
+            stampedClinicName: stampedClinicName,
+          )
+        : null;
+
+    final effectiveDefinition =
+        shareBundle?.filteredDefinition ?? formDefinition;
+    final effectiveContext = shareBundle?.redactedContext ?? formContext;
+    final effectiveSubmission = shareBundle != null && shareBundle.isApplied
+        ? FormSubmissionModel(
+            submissionId: submission.submissionId,
+            templateId: submission.templateId,
+            templateVersionId: submission.templateVersionId,
+            templateVersion: submission.templateVersion,
+            patientId: submission.patientId,
+            clinicId: submission.clinicId,
+            providerId: submission.providerId,
+            appointmentId: submission.appointmentId,
+            treatmentRequestId: submission.treatmentRequestId,
+            treatmentPlanId: submission.treatmentPlanId,
+            treatmentSessionId: submission.treatmentSessionId,
+            formContext: submission.formContext,
+            status: submission.status,
+            submittedByRole: submission.submittedByRole,
+            submittedByName: submission.submittedByName,
+            submittedAt: submission.submittedAt,
+            responses: shareBundle.redactedResponses,
+            signatures: shareBundle.isWithheldCompletely
+                ? const <String, String>{}
+                : submission.signatures,
+            initials: shareBundle.isWithheldCompletely
+                ? const <String, String>{}
+                : submission.initials,
+            requiredSigners: submission.requiredSigners,
+            completedSigners: submission.completedSigners,
+            signerRecords: shareBundle.isWithheldCompletely
+                ? const <String, FormSignerRecord>{}
+                : submission.signerRecords,
+            signingOrder: submission.signingOrder,
+            auditMetadata: submission.auditMetadata,
+            pdfUrl: submission.pdfUrl,
+            isLockedOverride: submission.isLockedOverride,
+          )
+        : submission;
+
+    final headerData = FormDocumentHeaderData.resolve(effectiveContext);
     final logoImage = await _loadHeaderLogoImage(
       headerData,
       clinicLogoBytes: clinicLogoBytes,
     );
-    final resolvedTitle = _resolve(formDefinition.name, formContext).trim();
+    final resolvedTitle =
+        _resolve(effectiveDefinition.name, effectiveContext).trim();
     final effectiveTitle = resolvedTitle.isNotEmpty
         ? resolvedTitle
-        : formDefinition.name;
-    final versionLabel = formDefinition.version.trim().isNotEmpty
-        ? formDefinition.version.trim()
+        : effectiveDefinition.name;
+    final versionLabel = effectiveDefinition.version.trim().isNotEmpty
+        ? effectiveDefinition.version.trim()
         : 'v1.0';
-    final skuLabel = formDefinition.globalSku?.trim();
+    final skuLabel = effectiveDefinition.globalSku?.trim();
 
-    final evaluateConditional = submission.responses.isNotEmpty;
-    final visibleSections = formDefinition.sections
+    final evaluateConditional = effectiveSubmission.responses.isNotEmpty;
+    final visibleSections = effectiveDefinition.sections
         .where((section) {
           if (audienceRole != null &&
               !FormsPermissionResolver.isSectionVisible(
@@ -1333,8 +1387,8 @@ class MedSpaPdfGenerator {
           if (evaluateConditional &&
               !FormsConditionalEngine.evaluateVisibility(
                 section.visibility,
-                submission.responses,
-                formContext: formContext,
+                effectiveSubmission.responses,
+                formContext: effectiveContext,
               )) {
             return false;
           }
@@ -1350,8 +1404,8 @@ class MedSpaPdfGenerator {
               if (evaluateConditional &&
                   !FormsConditionalEngine.evaluateVisibility(
                     f.visibility,
-                    submission.responses,
-                    formContext: formContext,
+                    effectiveSubmission.responses,
+                    formContext: effectiveContext,
                   )) {
                 return false;
               }
@@ -1362,10 +1416,12 @@ class MedSpaPdfGenerator {
         .toList();
 
     final hasSignatureSection =
-        submission.signatures.isNotEmpty ||
-        visibleSections.any(
-          (s) => s.fields.any((f) => f.type == FormDynamicFieldType.signature),
-        );
+        (shareBundle?.isWithheldCompletely != true) &&
+        (effectiveSubmission.signatures.isNotEmpty ||
+            visibleSections.any(
+              (s) =>
+                  s.fields.any((f) => f.type == FormDynamicFieldType.signature),
+            ));
 
     final pdf = pw.Document(
       title: effectiveTitle,
@@ -1590,13 +1646,72 @@ class MedSpaPdfGenerator {
           ),
           pw.SizedBox(height: 12),
           if (includeListingDescription &&
-              formDefinition.description != null &&
-              formDefinition.description!.trim().isNotEmpty) ...[
+              effectiveDefinition.description != null &&
+              effectiveDefinition.description!.trim().isNotEmpty) ...[
             pw.Paragraph(
-              text: _resolve(formDefinition.description!, formContext),
+              text: _resolve(effectiveDefinition.description!, effectiveContext),
               style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey800),
             ),
             pw.SizedBox(height: 10),
+          ],
+          if (shareBundle != null && shareBundle.shouldShowSubsetBanner) ...[
+            pw.Container(
+              width: double.infinity,
+              margin: const pw.EdgeInsets.only(bottom: 12),
+              padding: const pw.EdgeInsets.all(10),
+              decoration: pw.BoxDecoration(
+                color: shareBundle.isWithheldCompletely
+                    ? PdfColor.fromHex('#FEF2F2')
+                    : PdfColor.fromHex('#FFFBEB'),
+                border: pw.Border.all(
+                  color: shareBundle.isWithheldCompletely
+                      ? PdfColor.fromHex('#FCA5A5')
+                      : PdfColor.fromHex('#FCD34D'),
+                  width: 0.9,
+                ),
+                borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    shareBundle.isWithheldCompletely
+                        ? 'INTAKE SECTIONS NOT SHARED BY PATIENT'
+                        : 'PATIENT PROFILE SHARING SUBSET (${shareBundle.scopes.permissionVersion})',
+                    style: pw.TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: pw.FontWeight.bold,
+                      color: shareBundle.isWithheldCompletely
+                          ? PdfColor.fromHex('#991B1B')
+                          : PdfColor.fromHex('#92400E'),
+                    ),
+                  ),
+                  if (shareBundle.scopes.permissionReference != null &&
+                      shareBundle.scopes.permissionReference!.isNotEmpty) ...[
+                    pw.SizedBox(height: 2),
+                    pw.Text(
+                      'Permission Reference: ${shareBundle.scopes.permissionReference}',
+                      style: const pw.TextStyle(
+                        fontSize: 8.5,
+                        color: PdfColors.grey700,
+                      ),
+                    ),
+                  ],
+                  pw.SizedBox(height: 4),
+                  pw.Text(
+                    shareBundle.isWithheldCompletely
+                        ? 'The patient did not authorize sharing New Patient Intake sections with this clinic.'
+                        : 'Only sections authorized by the patient are included below. '
+                              'Withheld sections are "Not shared by patient" (do not treat as "None"): '
+                              '${shareBundle.withheldSectionLabels.join('; ')}.',
+                    style: const pw.TextStyle(
+                      fontSize: 8.5,
+                      color: PdfColors.grey800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
           pw.Container(
             padding: const pw.EdgeInsets.all(10),
@@ -1608,7 +1723,7 @@ class MedSpaPdfGenerator {
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 pw.Text(
-                  'Patient: ${formContext.resolveValue('patient.full_name') ?? 'N/A'}',
+                  'Patient: ${effectiveContext.resolveValue('patient.full_name') ?? 'N/A'}',
                   style: pw.TextStyle(
                     fontWeight: pw.FontWeight.bold,
                     color: _brandNavy,
@@ -1616,11 +1731,15 @@ class MedSpaPdfGenerator {
                 ),
                 pw.SizedBox(height: 4),
                 pw.Text(
-                  'Email: ${formContext.resolveValue('patient.email') ?? 'N/A'} | Phone: ${formContext.resolveValue('patient.phone_number') ?? 'N/A'}',
+                  (shareBundle != null &&
+                          shareBundle.isApplied &&
+                          !shareBundle.scopes.intakeContactDetails)
+                      ? 'DOB: ${effectiveContext.resolveValue('patient.date_of_birth') ?? 'N/A'} | Contact details: Not shared by patient'
+                      : 'Email: ${effectiveContext.resolveValue('patient.email') ?? 'N/A'} | Phone: ${effectiveContext.resolveValue('patient.phone_number') ?? 'N/A'}',
                 ),
                 pw.SizedBox(height: 4),
                 pw.Text(
-                  'Submitted Date: ${submission.submittedAt ?? DateTime.now()}',
+                  'Submitted Date: ${effectiveSubmission.submittedAt ?? DateTime.now()}',
                 ),
               ],
             ),
@@ -1643,8 +1762,8 @@ class MedSpaPdfGenerator {
                 ),
                 ..._buildResponsiveFieldRows(
                   section.fields,
-                  submission,
-                  formContext,
+                  effectiveSubmission,
+                  effectiveContext,
                 ),
                 pw.Divider(),
               ],
@@ -1655,9 +1774,10 @@ class MedSpaPdfGenerator {
             pw.Header(level: 1, text: 'Signatures & Legal Acknowledgments'),
             pw.SizedBox(height: 10),
             ..._buildFooterSignatureBlocks(
-              formDefinition: formDefinition.copyWith(sections: visibleSections),
-              submission: submission,
-              formContext: formContext,
+              formDefinition:
+                  effectiveDefinition.copyWith(sections: visibleSections),
+              submission: effectiveSubmission,
+              formContext: effectiveContext,
             ),
           ],
         ],

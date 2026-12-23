@@ -2,6 +2,7 @@ import 'package:skinsync_ui_kit/skinsync_ui_kit.dart';
 import '../bindings/binding_resolver.dart';
 import '../engine/conditional_logic_engine.dart';
 import '../engine/permission_resolver.dart';
+import '../engine/profile_sharing_subset_filter.dart';
 import '../engine/validation_engine.dart';
 import '../models/form_context.dart';
 import '../models/form_schema.dart';
@@ -24,6 +25,8 @@ class SkinSyncFormRenderer extends StatefulWidget {
     this.showHeader = true,
     this.showSigningProgressBanner = true,
     this.showListingDescription = false,
+    this.sharingScopes,
+    this.stampedClinicName,
     this.onValuesChanged,
     this.onSubmit,
     this.onSubmissionResult,
@@ -55,6 +58,16 @@ class SkinSyncFormRenderer extends StatefulWidget {
   /// Listing description is intended for form management tables/lists only and
   /// is hidden inside rendered documents by default.
   final bool showListingDescription;
+
+  /// Optional Patient Profile Sharing Permission (`v1.1`) scopes. When supplied
+  /// for an intake form (`SS-NPI-V12`), only authorized sections, responses,
+  /// and context keys are rendered — unchecked scopes are strictly omitted and
+  /// surfaced as "Not shared by patient".
+  final ProfileSharingScopeSet? sharingScopes;
+
+  /// Optional receiving clinic name stamped onto a clinic-shared intake copy
+  /// without mutating the patient's master unshared intake profile.
+  final String? stampedClinicName;
   final ValueChanged<Map<String, dynamic>>? onValuesChanged;
   final ValueChanged<Map<String, dynamic>>? onSubmit;
 
@@ -79,11 +92,18 @@ class SkinSyncFormRenderer extends StatefulWidget {
 class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
   final Map<String, dynamic> _formValues = <String, dynamic>{};
   final Map<String, String> _errors = <String, String>{};
+  FilteredIntakeShareBundle? _shareBundle;
 
   Map<String, dynamic> get currentValues => Map<String, dynamic>.from(_formValues);
 
+  FormDefinitionModel get _effectiveDefinition =>
+      _shareBundle?.filteredDefinition ?? widget.formDefinition;
+
+  FormContextHolder get _effectiveContext =>
+      _shareBundle?.redactedContext ?? widget.formContext;
+
   FormSigningPolicy get _effectivePolicy {
-    final base = widget.formDefinition.effectiveSigningPolicy;
+    final base = _effectiveDefinition.effectiveSigningPolicy;
     if (base.requiredSigners.isNotEmpty) return base;
     final subSigners = widget.existingSubmission?.requiredSigners ?? const [];
     if (subSigners.isNotEmpty) {
@@ -96,7 +116,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
     if (_effectivePolicy.requiredSigners.any((r) => r.isAutoSignedByDefault)) {
       return true;
     }
-    for (final section in widget.formDefinition.sections) {
+    for (final section in _effectiveDefinition.sections) {
       for (final field in section.fields) {
         if (field.type == FormDynamicFieldType.signature &&
             field.signerRole.isAutoSignedByDefault) {
@@ -109,26 +129,26 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
 
   String get _resolvedAdminSignerName {
     final resolved =
-        widget.formContext.resolveValue('form.skinsync_signer_name') ??
-        widget.formContext.resolveValue('skinsync_signer_name');
+        _effectiveContext.resolveValue('form.skinsync_signer_name') ??
+        _effectiveContext.resolveValue('skinsync_signer_name');
     final str = resolved?.toString().trim() ?? '';
     return str.isNotEmpty ? str : SkinSyncSignatureCodec.defaultAdminSignatureName;
   }
 
   String get _resolvedAdminSignerTitle {
     final resolved =
-        widget.formContext.resolveValue('form.skinsync_signer_title') ??
-        widget.formContext.resolveValue('skinsync_signer_title');
+        _effectiveContext.resolveValue('form.skinsync_signer_title') ??
+        _effectiveContext.resolveValue('skinsync_signer_title');
     final str = resolved?.toString().trim() ?? '';
     return str.isNotEmpty ? str : SkinSyncSignatureCodec.defaultAdminSignatureTitle;
   }
 
   String get _resolvedAdminLegalEmail {
     final resolved =
-        widget.formContext.resolveValue('form.skinsync_signer_email') ??
-        widget.formContext.resolveValue('skinsync_signer_email') ??
-        widget.formContext.resolveValue('form.skinsync_legal_email') ??
-        widget.formContext.resolveValue('skinsync_legal_email');
+        _effectiveContext.resolveValue('form.skinsync_signer_email') ??
+        _effectiveContext.resolveValue('skinsync_signer_email') ??
+        _effectiveContext.resolveValue('form.skinsync_legal_email') ??
+        _effectiveContext.resolveValue('skinsync_legal_email');
     final str = resolved?.toString().trim() ?? '';
     return str.isNotEmpty ? str : SkinSyncDefaultAdminSigner.legalEmail;
   }
@@ -160,19 +180,54 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
   @override
   void initState() {
     super.initState();
+    _rebuildShareBundle();
     _initializeValues();
   }
 
-  void _initializeValues() {
-    final mergedInitial = <String, dynamic>{
+  @override
+  void didUpdateWidget(covariant SkinSyncFormRenderer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sharingScopes != widget.sharingScopes ||
+        oldWidget.stampedClinicName != widget.stampedClinicName ||
+        oldWidget.formDefinition != widget.formDefinition ||
+        oldWidget.formContext != widget.formContext) {
+      _formValues.clear();
+      _errors.clear();
+      _rebuildShareBundle();
+      _initializeValues();
+    }
+  }
+
+  void _rebuildShareBundle() {
+    if (widget.sharingScopes == null) {
+      _shareBundle = null;
+      return;
+    }
+    final mergedRaw = <String, dynamic>{
       ...?widget.existingSubmission?.responses,
       ...widget.initialValues,
     };
+    _shareBundle = ProfileSharingSubsetFilter.apply(
+      formDefinition: widget.formDefinition,
+      scopes: widget.sharingScopes!,
+      responses: mergedRaw,
+      formContext: widget.formContext,
+      stampedClinicName: widget.stampedClinicName,
+    );
+  }
+
+  void _initializeValues() {
+    final mergedInitial = _shareBundle != null
+        ? Map<String, dynamic>.from(_shareBundle!.redactedResponses)
+        : <String, dynamic>{
+            ...?widget.existingSubmission?.responses,
+            ...widget.initialValues,
+          };
     final existingSignatures =
         widget.existingSubmission?.signatures ?? const <String, String>{};
     final priorSigned = _priorCompletedSigners;
 
-    for (final section in widget.formDefinition.sections) {
+    for (final section in _effectiveDefinition.sections) {
       for (final field in section.fields) {
         final fieldKey = field.effectiveFieldKey;
         final isFieldLockedByPriorSigner = !FormsPermissionResolver.canEditField(
@@ -223,7 +278,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
                   SkinSyncDefaultAdminSigner.resolveSignatureName(
                     fieldKey: fieldKey,
                     defaultValue: field.defaultValue,
-                    formContext: widget.formContext,
+                    formContext: _effectiveContext,
                   );
             }
           }
@@ -266,7 +321,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
                     field.dataBinding?.entityKey ??
                     'document.signed_date',
                 field.defaultValue,
-                widget.formContext,
+                _effectiveContext,
               );
               if (resolved != null) {
                 _formValues[fieldKey] = resolved;
@@ -280,7 +335,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
             final resolved = FormsBindingResolver.resolveFieldValue(
               field.profileMapping ?? field.dataBinding?.entityKey,
               field.defaultValue,
-              widget.formContext,
+              _effectiveContext,
             );
             if (resolved != null) {
               _formValues[fieldKey] = resolved;
@@ -301,7 +356,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
 
   Map<String, dynamic> _conditionalLookupValues() {
     final merged = Map<String, dynamic>.from(_formValues);
-    for (final section in widget.formDefinition.sections) {
+    for (final section in _effectiveDefinition.sections) {
       for (final field in section.fields) {
         final fieldKey = field.effectiveFieldKey;
         if (_formValues.containsKey(fieldKey) &&
@@ -323,14 +378,14 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
     final priorSigned = _priorCompletedSigners;
     final lockAfterSign = _effectivePolicy.lockSignerFieldsAfterSign;
 
-    for (final section in widget.formDefinition.sections) {
+    for (final section in _effectiveDefinition.sections) {
       if (!FormsPermissionResolver.isSectionVisible(section, widget.audienceRole)) {
         continue;
       }
       if (!FormsConditionalEngine.evaluateVisibility(
         section.visibility,
         condValues,
-        formContext: widget.formContext,
+        formContext: _effectiveContext,
       )) {
         continue;
       }
@@ -342,7 +397,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
         if (!FormsConditionalEngine.evaluateVisibility(
           field.visibility,
           condValues,
-          formContext: widget.formContext,
+          formContext: _effectiveContext,
         )) {
           continue;
         }
@@ -363,7 +418,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
         final forceRequired = FormsConditionalEngine.evaluatesToRequired(
           field.visibility,
           condValues,
-          formContext: widget.formContext,
+          formContext: _effectiveContext,
         );
         final err = FormsValidationEngine.validateField(
           field,
@@ -417,14 +472,14 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
         (widget.audienceRole == FormAudienceRole.superAdmin
                 ? resolvedAdminName
                 : widget.audienceRole == FormAudienceRole.provider
-                    ? widget.formContext.resolveValue('provider.name')
+                    ? _effectiveContext.resolveValue('provider.name')
                     : widget.audienceRole == FormAudienceRole.clinicStaff ||
                             widget.audienceRole == FormAudienceRole.clinicAdmin
-                        ? widget.formContext.resolveValue('clinic.name')
-                        : widget.formContext.resolveValue('patient.full_name'))
+                        ? _effectiveContext.resolveValue('clinic.name')
+                        : _effectiveContext.resolveValue('patient.full_name'))
             ?.toString();
 
-    for (final section in widget.formDefinition.sections) {
+    for (final section in _effectiveDefinition.sections) {
       for (final field in section.fields) {
         final key = field.effectiveFieldKey;
         final raw = _formValues[key];
@@ -445,14 +500,14 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
                 SkinSyncDefaultAdminSigner.resolveSignatureName(
                   fieldKey: key,
                   defaultValue: field.defaultValue,
-                  formContext: widget.formContext,
+                  formContext: _effectiveContext,
                 );
             final fieldSignerTitle =
                 SkinSyncDefaultAdminSigner.resolveSignatureTitle(
                   fieldKey: key,
                   defaultValue: field.defaultValue,
                   placeholder: field.placeholder,
-                  formContext: widget.formContext,
+                  formContext: _effectiveContext,
                 );
             if (isCanonical || !extractedSignatures.containsKey(roleKey)) {
               extractedSignatures[roleKey] = isCanonical
@@ -543,7 +598,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
           : FormSubmissionStatus.submitted;
     }
 
-    final snapshot = widget.formContext.toFlatStringMap();
+    final snapshot = _effectiveContext.toFlatStringMap();
 
     final submission = FormSubmissionModel(
       submissionId:
@@ -552,12 +607,12 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
               existing.submissionId != 'sub_0')
           ? existing.submissionId
           : 'sub_${now.millisecondsSinceEpoch}',
-      templateId: widget.formDefinition.id ?? existing?.templateId,
+      templateId: _effectiveDefinition.id ?? existing?.templateId,
       templateVersionId:
-          widget.formDefinition.versionId ??
+          _effectiveDefinition.versionId ??
           existing?.templateVersionId ??
           'ver_current',
-      templateVersion: widget.formDefinition.version,
+      templateVersion: _effectiveDefinition.version,
       patientId: existing?.patientId,
       clinicId: existing?.clinicId,
       providerId: existing?.providerId,
@@ -581,8 +636,8 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
           policy.lockOnAllRequiredSigned,
       auditMetadata: <String, dynamic>{
         ...?existing?.auditMetadata,
-        'template_sku': widget.formDefinition.globalSku,
-        'template_version': widget.formDefinition.version,
+        'template_sku': _effectiveDefinition.globalSku,
+        'template_version': _effectiveDefinition.version,
         'submitted_role': widget.audienceRole.value,
         'signed_at_iso': now.toUtc().toIso8601String(),
         'required_signers': requiredSigners.map((r) => r.value).toList(),
@@ -590,13 +645,18 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
         'pending_signers': pendingSigners.map((r) => r.value).toList(),
         'signing_order': policy.signingOrder.value,
         'resolved_context_snapshot': snapshot,
+        if (_shareBundle?.isApplied == true) ...<String, dynamic>{
+          'sharing_scopes': _shareBundle!.scopes.toScopesJson(),
+          'shared_sections': _shareBundle!.sharedSectionTitles,
+          'withheld_sections': _shareBundle!.withheldSectionLabels,
+        },
       },
     );
 
     return FormSubmissionResult(
-      formDefinition: widget.formDefinition,
+      formDefinition: _effectiveDefinition,
       submission: submission,
-      formContext: widget.formContext,
+      formContext: _effectiveContext,
       resolvedContextSnapshot: snapshot,
     );
   }
@@ -722,9 +782,133 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
     );
   }
 
+  Widget _buildSharingSubsetBanner(BuildContext context) {
+    final bundle = _shareBundle;
+    if (bundle == null || !bundle.shouldShowSubsetBanner) {
+      return const SizedBox.shrink();
+    }
+    final isWithheldAll = bundle.isWithheldCompletely;
+    final ref = bundle.scopes.permissionReference;
+
+    return Container(
+      margin: EdgeInsets.only(bottom: context.h(16)),
+      padding: EdgeInsets.all(context.w(14)),
+      decoration: BoxDecoration(
+        color: isWithheldAll
+            ? const Color(0xFFFEF2F2)
+            : const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(context.r(14)),
+        border: Border.all(
+          color: isWithheldAll
+              ? const Color(0xFFFCA5A5)
+              : const Color(0xFFFCD34D),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(
+                isWithheldAll
+                    ? Icons.privacy_tip_outlined
+                    : Icons.verified_user_outlined,
+                size: context.sp(17),
+                color: isWithheldAll
+                    ? const Color(0xFFB91C1C)
+                    : const Color(0xFFB45309),
+              ),
+              SizedBox(width: context.w(8)),
+              Expanded(
+                child: Text(
+                  isWithheldAll
+                      ? 'Intake sections not shared by patient'
+                      : 'Patient Profile Sharing Subset (${bundle.scopes.permissionVersion})',
+                  style: CustomFonts.interDarkGrey13w600.copyWith(
+                    color: isWithheldAll
+                        ? const Color(0xFF991B1B)
+                        : const Color(0xFF92400E),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (ref != null && ref.isNotEmpty) ...[
+            SizedBox(height: context.h(4)),
+            Text(
+              'Permission Reference: $ref',
+              style: CustomFonts.interGrey12w400.copyWith(
+                fontSize: context.sp(11),
+              ),
+            ),
+          ],
+          SizedBox(height: context.h(6)),
+          Text(
+            isWithheldAll
+                ? 'The patient did not authorize sharing New Patient Intake sections with this clinic (or cancelled a pending transfer).'
+                : 'Only sections authorized by the patient are shown below. '
+                      'Withheld sections below are "Not shared by patient" — do not treat them as "None":',
+            style: CustomFonts.interGrey12w400.copyWith(height: 1.4),
+          ),
+          if (bundle.withheldSectionLabels.isNotEmpty) ...[
+            SizedBox(height: context.h(8)),
+            Wrap(
+              spacing: context.w(6),
+              runSpacing: context.h(6),
+              children: bundle.withheldSectionLabels.map((label) {
+                return Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.w(8),
+                    vertical: context.h(4),
+                  ),
+                  decoration: BoxDecoration(
+                    color: CustomColors.white,
+                    borderRadius: BorderRadius.circular(context.r(8)),
+                    border: Border.all(
+                      color: isWithheldAll
+                          ? const Color(0xFFFECACA)
+                          : const Color(0xFFFDE68A),
+                    ),
+                  ),
+                  child: Text(
+                    '$label • Not shared',
+                    style: CustomFonts.interDarkGrey12w600.copyWith(
+                      fontSize: context.sp(11),
+                      color: isWithheldAll
+                          ? const Color(0xFF991B1B)
+                          : const Color(0xFF92400E),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (widget.formDefinition.sections.isEmpty) {
+    if (_shareBundle?.isWithheldCompletely == true) {
+      return ListView(
+        shrinkWrap: widget.shrinkWrap,
+        physics: widget.physics,
+        padding: EdgeInsets.all(context.w(16)),
+        children: [
+          if (widget.showHeader) ...[
+            SkinSyncFormDocumentHeader(
+              formDefinition: _effectiveDefinition,
+              formContext: _effectiveContext,
+            ),
+            SizedBox(height: context.h(16)),
+          ],
+          _buildSharingSubsetBanner(context),
+        ],
+      );
+    }
+
+    if (_effectiveDefinition.sections.isEmpty) {
       return Center(
         child: Padding(
           padding: EdgeInsets.all(context.w(24)),
@@ -742,14 +926,14 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
     final lockAfterSign = _effectivePolicy.lockSignerFieldsAfterSign;
     final readOnly = _isEffectivelyReadOnly;
 
-    final visibleSections = widget.formDefinition.sections.where((section) {
+    final visibleSections = _effectiveDefinition.sections.where((section) {
       if (!FormsPermissionResolver.isSectionVisible(section, widget.audienceRole)) {
         return false;
       }
       return FormsConditionalEngine.evaluateVisibility(
         section.visibility,
         condValues,
-        formContext: widget.formContext,
+        formContext: _effectiveContext,
       );
     }).toList();
 
@@ -760,23 +944,24 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
       children: [
         if (widget.showHeader) ...[
           SkinSyncFormDocumentHeader(
-            formDefinition: widget.formDefinition,
-            formContext: widget.formContext,
+            formDefinition: _effectiveDefinition,
+            formContext: _effectiveContext,
           ),
           if (widget.showListingDescription &&
-              widget.formDefinition.description != null &&
-              widget.formDefinition.description!.trim().isNotEmpty) ...[
+              _effectiveDefinition.description != null &&
+              _effectiveDefinition.description!.trim().isNotEmpty) ...[
             SizedBox(height: context.h(10)),
             Text(
               FormsBindingResolver.parseTemplateString(
-                widget.formDefinition.description!,
-                widget.formContext,
+                _effectiveDefinition.description!,
+                _effectiveContext,
               ),
               style: CustomFonts.interGrey14w400,
             ),
           ],
           SizedBox(height: context.h(18)),
         ],
+        _buildSharingSubsetBanner(context),
         if (widget.showSigningProgressBanner)
           _buildSigningProgressBanner(context),
         ...visibleSections.map((section) {
@@ -795,7 +980,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
                 Text(
                   FormsBindingResolver.parseTemplateString(
                     section.title,
-                    widget.formContext,
+                    _effectiveContext,
                   ),
                   style: CustomFonts.interDarkGrey18w600.copyWith(
                     color: CustomColors.purple,
@@ -807,7 +992,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
                   Text(
                     FormsBindingResolver.parseTemplateString(
                       section.description!,
-                      widget.formContext,
+                      _effectiveContext,
                     ),
                     style: CustomFonts.interGrey13w400,
                   ),
@@ -823,7 +1008,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
                   if (!FormsConditionalEngine.evaluateVisibility(
                     field.visibility,
                     condValues,
-                    formContext: widget.formContext,
+                    formContext: _effectiveContext,
                   )) {
                     return const SizedBox.shrink();
                   }
@@ -839,19 +1024,19 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
 
                   final parsedLabel = FormsBindingResolver.parseTemplateString(
                     field.label,
-                    widget.formContext,
+                    _effectiveContext,
                   );
                   final parsedHelp = field.helpText != null
                       ? FormsBindingResolver.parseTemplateString(
                           field.helpText!,
-                          widget.formContext,
+                          _effectiveContext,
                         )
                       : null;
                   final forceRequired =
                       FormsConditionalEngine.evaluatesToRequired(
                         field.visibility,
                         condValues,
-                        formContext: widget.formContext,
+                        formContext: _effectiveContext,
                       );
                   final isRoleRequired =
                       isEditable &&
@@ -869,7 +1054,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
                     onChanged: (val) => _updateFieldValue(fieldKey, val),
                     isReadOnly: !isEditable,
                     errorText: _errors[fieldKey],
-                    formContext: widget.formContext,
+                    formContext: _effectiveContext,
                     onOpenSamplePdf: widget.onOpenSamplePdf,
                   );
                 }),
@@ -883,9 +1068,9 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
           CustomButton(
             text: (widget.submitLabel?.trim().isNotEmpty ?? false)
                 ? widget.submitLabel!.trim()
-                : ((widget.formDefinition.submitLabel?.trim().isNotEmpty ??
+                : ((_effectiveDefinition.submitLabel?.trim().isNotEmpty ??
                         false)
-                    ? widget.formDefinition.submitLabel!.trim()
+                    ? _effectiveDefinition.submitLabel!.trim()
                     : 'Submit Form'),
             backgroundColor: CustomColors.navy,
             icon: Icons.check_circle_outline_rounded,

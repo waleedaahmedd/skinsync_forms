@@ -20,6 +20,7 @@ export 'engine/validation_engine.dart';
 export 'engine/conditional_logic_engine.dart';
 export 'engine/permission_resolver.dart';
 export 'engine/form_contract_validator.dart';
+export 'engine/profile_sharing_subset_filter.dart';
 
 // Widgets: Builder, Renderer, Preview, Signed PDF Viewer & Dialogs
 export 'widgets/form_ui_tokens.dart';
