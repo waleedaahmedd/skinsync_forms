@@ -378,6 +378,8 @@ class _SkinSyncSignedPdfViewerState extends State<SkinSyncSignedPdfViewer> {
               canChangePageFormat: false,
               canChangeOrientation: false,
               canDebug: false,
+              allowPrinting: widget.allowPrint,
+              allowSharing: widget.allowShare,
               useActions: !widget.showHeader,
               maxPageWidth: 760,
               pdfFileName: _effectiveFileName,
