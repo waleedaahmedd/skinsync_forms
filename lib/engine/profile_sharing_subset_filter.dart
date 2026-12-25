@@ -21,6 +21,8 @@ class ProfileSharingScopeSet {
     this.permissionReference,
     this.permissionVersion = 'v1.1',
     this.status,
+    this.allowFutureUpdates = true,
+    this.profileVersionLabel,
   });
 
   /// All 7 scopes authorized.
@@ -51,6 +53,8 @@ class ProfileSharingScopeSet {
   final String? permissionReference;
   final String permissionVersion;
   final String? status;
+  final bool allowFutureUpdates;
+  final String? profileVersionLabel;
 
   bool get isCancelled => status?.trim().toLowerCase() == 'cancelled';
 
@@ -157,6 +161,13 @@ class ProfileSharingScopeSet {
         : (shareRaw == true ||
               shareRaw == 1 ||
               shareRaw.toString().trim().toLowerCase() == 'true');
+    final futureUpdatesRaw =
+        json['allow_future_updates'] ?? scopes['allow_future_updates'];
+    final allowFutureUpdates = futureUpdatesRaw == null
+        ? true
+        : (futureUpdatesRaw == true ||
+              futureUpdatesRaw == 1 ||
+              futureUpdatesRaw.toString().trim().toLowerCase() == 'true');
 
     return ProfileSharingScopeSet(
       shareWithClinic: shareEnabled,
@@ -182,6 +193,11 @@ class ProfileSharingScopeSet {
           ? json['permission_text_version'].toString().trim()
           : 'v1.1',
       status: json['status']?.toString().trim(),
+      allowFutureUpdates: allowFutureUpdates,
+      profileVersionLabel:
+          json['profile_version_and_date']?.toString().trim().isNotEmpty == true
+          ? json['profile_version_and_date'].toString().trim()
+          : null,
     );
   }
 
@@ -207,6 +223,8 @@ class ProfileSharingScopeSet {
     String? permissionReference,
     String? permissionVersion,
     String? status,
+    bool? allowFutureUpdates,
+    String? profileVersionLabel,
   }) {
     return ProfileSharingScopeSet(
       shareWithClinic: shareWithClinic ?? this.shareWithClinic,
@@ -226,6 +244,8 @@ class ProfileSharingScopeSet {
       permissionReference: permissionReference ?? this.permissionReference,
       permissionVersion: permissionVersion ?? this.permissionVersion,
       status: status ?? this.status,
+      allowFutureUpdates: allowFutureUpdates ?? this.allowFutureUpdates,
+      profileVersionLabel: profileVersionLabel ?? this.profileVersionLabel,
     );
   }
 }

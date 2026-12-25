@@ -4,6 +4,7 @@ import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 import 'package:skinsync_ui_kit/skinsync_ui_kit.dart';
 import '../catalog/form_widget_catalog.dart';
+import '../engine/profile_sharing_subset_filter.dart';
 import '../models/form_context.dart';
 import '../models/form_schema.dart';
 import '../models/form_submission.dart';
@@ -34,6 +35,8 @@ class SkinSyncSignedPdfViewer extends StatefulWidget {
     this.onDownload,
     this.onShare,
     this.headerTrailing,
+    this.sharingScopes,
+    this.stampedClinicName,
     super.key,
   }) : assert(
          pdfBytes != null || formDefinition != null,
@@ -49,6 +52,8 @@ class SkinSyncSignedPdfViewer extends StatefulWidget {
     ValueChanged<Uint8List>? onDownload,
     ValueChanged<Uint8List>? onShare,
     Widget? headerTrailing,
+    ProfileSharingScopeSet? sharingScopes,
+    String? stampedClinicName,
     Key? key,
   }) {
     return SkinSyncSignedPdfViewer(
@@ -66,6 +71,8 @@ class SkinSyncSignedPdfViewer extends StatefulWidget {
       onDownload: onDownload,
       onShare: onShare,
       headerTrailing: headerTrailing,
+      sharingScopes: sharingScopes,
+      stampedClinicName: stampedClinicName,
     );
   }
 
@@ -90,6 +97,15 @@ class SkinSyncSignedPdfViewer extends StatefulWidget {
   /// If omitted, defaults to `Printing.sharePdf`.
   final ValueChanged<Uint8List>? onShare;
   final Widget? headerTrailing;
+
+  /// Optional patient profile sharing scope filter (`v1.1`). When provided on
+  /// `SS-NPI-V12` intake documents, live PDF generation applies
+  /// [ProfileSharingSubsetFilter] and redacts all withheld sections/fields.
+  final ProfileSharingScopeSet? sharingScopes;
+
+  /// Optional clinic name stamped onto a clinic-scoped copy of an intake PDF
+  /// without mutating the patient's master intake record.
+  final String? stampedClinicName;
 
   @override
   State<SkinSyncSignedPdfViewer> createState() =>
@@ -121,7 +137,9 @@ class _SkinSyncSignedPdfViewerState extends State<SkinSyncSignedPdfViewer> {
     if (oldWidget.pdfBytes != widget.pdfBytes ||
         oldWidget.formDefinition != widget.formDefinition ||
         oldWidget.submission != widget.submission ||
-        oldWidget.formContext != widget.formContext) {
+        oldWidget.formContext != widget.formContext ||
+        oldWidget.sharingScopes != widget.sharingScopes ||
+        oldWidget.stampedClinicName != widget.stampedClinicName) {
       _cachedBytes = null;
     }
   }
@@ -145,6 +163,8 @@ class _SkinSyncSignedPdfViewerState extends State<SkinSyncSignedPdfViewer> {
       formDefinition: form,
       submission: sub,
       formContext: ctx,
+      sharingScopes: widget.sharingScopes,
+      stampedClinicName: widget.stampedClinicName,
     );
     _cachedBytes = bytes;
     return bytes;

@@ -36,5 +36,8 @@ export 'widgets/signature_pad_field.dart';
 export 'widgets/form_contract_dialogs.dart';
 export 'widgets/widgets_registry.dart';
 
+// Platform-Owned Templates
+export 'templates/skinsync_new_patient_intake_template.dart';
+
 // PDF Engine
 export 'pdf/medspa_pdf_generator.dart';
