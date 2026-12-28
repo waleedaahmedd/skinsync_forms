@@ -113,8 +113,89 @@ class SkinSyncSignedPdfViewer extends StatefulWidget {
 }
 
 class _SkinSyncSignedPdfViewerState extends State<SkinSyncSignedPdfViewer> {
+  static const double _minZoom = 1.0;
+  static const double _maxZoom = 4.0;
+  static const double _zoomStep = 0.5;
+
+  final TransformationController _transformationController =
+      TransformationController();
+  double _zoomLevel = _minZoom;
+  Size _viewportSize = Size.zero;
+  TapDownDetails? _doubleTapDetails;
   Uint8List? _cachedBytes;
   bool _isBusy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _transformationController.addListener(_onTransformChanged);
+  }
+
+  @override
+  void dispose() {
+    _transformationController.removeListener(_onTransformChanged);
+    _transformationController.dispose();
+    super.dispose();
+  }
+
+  void _onTransformChanged() {
+    final nextScale = _transformationController.value
+        .getMaxScaleOnAxis()
+        .clamp(_minZoom, _maxZoom);
+    if (mounted && (nextScale - _zoomLevel).abs() > 0.01) {
+      setState(() => _zoomLevel = nextScale);
+    }
+  }
+
+  void _setZoom(double targetScale, {Offset? focalPoint}) {
+    final clamped = targetScale.clamp(_minZoom, _maxZoom);
+    if (clamped <= _minZoom + 0.01) {
+      _transformationController.value = Matrix4.identity();
+      if (mounted && _zoomLevel != _minZoom) {
+        setState(() => _zoomLevel = _minZoom);
+      }
+      return;
+    }
+
+    final width = _viewportSize.width;
+    final height = _viewportSize.height;
+    final current = _transformationController.value;
+    final currentScale = current.getMaxScaleOnAxis().clamp(_minZoom, _maxZoom);
+    final currentTx = current.storage[12];
+    final currentTy = current.storage[13];
+
+    final fx = focalPoint?.dx ?? (width / 2);
+    final fy = focalPoint?.dy ?? (height / 2);
+
+    final contentX = (fx - currentTx) / currentScale;
+    final contentY = (fy - currentTy) / currentScale;
+
+    var nextTx = fx - contentX * clamped;
+    var nextTy = fy - contentY * clamped;
+    if (width > 0 && height > 0) {
+      nextTx = nextTx.clamp(width * (1 - clamped), 0.0);
+      nextTy = nextTy.clamp(height * (1 - clamped), 0.0);
+    }
+
+    final matrix = Matrix4.identity()
+      ..setEntry(0, 0, clamped)
+      ..setEntry(1, 1, clamped)
+      ..setEntry(0, 3, nextTx)
+      ..setEntry(1, 3, nextTy);
+
+    _transformationController.value = matrix;
+    if (mounted) {
+      setState(() => _zoomLevel = clamped);
+    }
+  }
+
+  void _handleDoubleTap() {
+    if (_zoomLevel > _minZoom + 0.05) {
+      _setZoom(_minZoom);
+    } else {
+      _setZoom(2.0, focalPoint: _doubleTapDetails?.localPosition);
+    }
+  }
 
   String get _effectiveTitle =>
       widget.title ?? widget.formDefinition?.name ?? 'Signed Form Document';
@@ -141,6 +222,8 @@ class _SkinSyncSignedPdfViewerState extends State<SkinSyncSignedPdfViewer> {
         oldWidget.sharingScopes != widget.sharingScopes ||
         oldWidget.stampedClinicName != widget.stampedClinicName) {
       _cachedBytes = null;
+      _transformationController.value = Matrix4.identity();
+      _zoomLevel = _minZoom;
     }
   }
 
@@ -369,29 +452,127 @@ class _SkinSyncSignedPdfViewerState extends State<SkinSyncSignedPdfViewer> {
               ),
             ),
           Expanded(
-            child: PdfPreview(
-              key: ValueKey<String>(
-                '${widget.formDefinition?.id}_${widget.formDefinition?.version}_${widget.submission?.submissionId}_${widget.pdfBytes?.length ?? 0}',
-              ),
-              build: _buildPdfBytes,
-              initialPageFormat: PdfPageFormat.a4,
-              canChangePageFormat: false,
-              canChangeOrientation: false,
-              canDebug: false,
-              allowPrinting: widget.allowPrint,
-              allowSharing: widget.allowShare,
-              useActions: !widget.showHeader,
-              maxPageWidth: 760,
-              pdfFileName: _effectiveFileName,
-              scrollViewDecoration: const BoxDecoration(
-                color: SkinSyncFormUi.surfaceBg,
-              ),
-              loadingWidget: const Center(
-                child: CircularProgressIndicator(color: CustomColors.purple),
-              ),
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                _viewportSize = constraints.biggest;
+                return Stack(
+                  children: <Widget>[
+                    GestureDetector(
+                      onDoubleTapDown: (TapDownDetails details) {
+                        _doubleTapDetails = details;
+                      },
+                      onDoubleTap: _handleDoubleTap,
+                      child: InteractiveViewer(
+                        transformationController: _transformationController,
+                        minScale: _minZoom,
+                        maxScale: _maxZoom,
+                        panEnabled: _zoomLevel > _minZoom + 0.01,
+                        scaleEnabled: true,
+                        child: PdfPreview(
+                          key: ValueKey<String>(
+                            '${widget.formDefinition?.id}_${widget.formDefinition?.version}_${widget.submission?.submissionId}_${widget.pdfBytes?.length ?? 0}',
+                          ),
+                          build: _buildPdfBytes,
+                          initialPageFormat: PdfPageFormat.a4,
+                          canChangePageFormat: false,
+                          canChangeOrientation: false,
+                          canDebug: false,
+                          allowPrinting: widget.allowPrint,
+                          allowSharing: widget.allowShare,
+                          useActions: !widget.showHeader,
+                          maxPageWidth: 760,
+                          pdfFileName: _effectiveFileName,
+                          scrollViewDecoration: const BoxDecoration(
+                            color: SkinSyncFormUi.surfaceBg,
+                          ),
+                          loadingWidget: const Center(
+                            child: CircularProgressIndicator(
+                              color: CustomColors.purple,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: 16,
+                      bottom: 16,
+                      child: SafeArea(
+                        top: false,
+                        left: false,
+                        child: _buildZoomControls(),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildZoomControls() {
+    final canZoomOut = _zoomLevel > _minZoom + 0.01;
+    final canZoomIn = _zoomLevel < _maxZoom - 0.01;
+
+    return Material(
+      color: CustomColors.white.withValues(alpha: 0.95),
+      elevation: 4,
+      shadowColor: Colors.black26,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: CustomColors.divider),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            IconButton(
+              tooltip: 'Zoom out',
+              onPressed: canZoomOut
+                  ? () => _setZoom(_zoomLevel - _zoomStep)
+                  : null,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              icon: Icon(
+                Icons.remove_rounded,
+                size: 20,
+                color: canZoomOut ? CustomColors.navy : CustomColors.grey,
+              ),
+            ),
+            InkWell(
+              onTap: canZoomOut ? () => _setZoom(_minZoom) : null,
+              borderRadius: BorderRadius.circular(999),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Text(
+                  '${(_zoomLevel * 100).round()}%',
+                  style: SkinSyncFormUi.textStyle(
+                    size: 12,
+                    weight: FontWeight.w600,
+                    color: CustomColors.navy,
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Zoom in',
+              onPressed: canZoomIn
+                  ? () => _setZoom(_zoomLevel + _zoomStep)
+                  : null,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              icon: Icon(
+                Icons.add_rounded,
+                size: 20,
+                color: canZoomIn ? CustomColors.navy : CustomColors.grey,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
