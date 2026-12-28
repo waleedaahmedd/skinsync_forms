@@ -444,6 +444,71 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
     return false;
   }
 
+  FormSignerRole _primarySubmittingSignerRole(FormAudienceRole audienceRole) {
+    switch (audienceRole) {
+      case FormAudienceRole.patient:
+        return FormSignerRole.patient;
+      case FormAudienceRole.provider:
+        return FormSignerRole.provider;
+      case FormAudienceRole.clinicStaff:
+      case FormAudienceRole.clinicAdmin:
+        return FormSignerRole.clinicWitness;
+      case FormAudienceRole.superAdmin:
+        return FormSignerRole.skinsyncAdmin;
+    }
+  }
+
+  bool _hasVisibleUnsignedRequiredSignatureFor(FormSignerRole role) {
+    final condValues = _conditionalLookupValues();
+    for (final section in _effectiveDefinition.sections) {
+      if (!FormsPermissionResolver.isSectionVisible(
+        section,
+        widget.audienceRole,
+      )) {
+        continue;
+      }
+      if (!FormsConditionalEngine.evaluateVisibility(
+        section.visibility,
+        condValues,
+        formContext: _effectiveContext,
+      )) {
+        continue;
+      }
+      for (final field in section.fields) {
+        if (field.type != FormDynamicFieldType.signature ||
+            field.signerRole != role) {
+          continue;
+        }
+        if (!FormsPermissionResolver.isFieldVisible(
+          field,
+          widget.audienceRole,
+        )) {
+          continue;
+        }
+        if (!FormsConditionalEngine.evaluateVisibility(
+          field.visibility,
+          condValues,
+          formContext: _effectiveContext,
+        )) {
+          continue;
+        }
+        final forceRequired = FormsConditionalEngine.evaluatesToRequired(
+          field.visibility,
+          condValues,
+          formContext: _effectiveContext,
+        );
+        if (!field.isRequired && !forceRequired) {
+          continue;
+        }
+        final raw = _formValues[field.effectiveFieldKey];
+        if (!SkinSyncSignatureCodec.hasSignatureValue(raw)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /// Builds a structured [FormSubmissionResult] from current form values,
   /// merged prior + new signatures, signer completion state, and resolved
   /// context bindings.
@@ -575,6 +640,23 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
     }
 
     final requiredSigners = policy.requiredSigners;
+    final submittingRole = _primarySubmittingSignerRole(widget.audienceRole);
+    if (!submittingRole.isAutoSignedByDefault &&
+        requiredSigners.contains(submittingRole) &&
+        !completedSet.contains(submittingRole) &&
+        !_hasVisibleUnsignedRequiredSignatureFor(submittingRole)) {
+      completedSet.add(submittingRole);
+      signerRecords.putIfAbsent(
+        submittingRole.value,
+        () => FormSignerRecord(
+          role: submittingRole,
+          signerName: submittedByName,
+          signedAt: now,
+          signatureData: extractedSignatures[submittingRole.value],
+        ),
+      );
+    }
+
     final completedSigners = <FormSignerRole>[
       ...requiredSigners.where(completedSet.contains),
       ...completedSet.where((r) => !requiredSigners.contains(r)),
@@ -632,7 +714,9 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
       signerRecords: signerRecords,
       signingOrder: policy.signingOrder,
       isLockedOverride:
-          resolvedStatus == FormSubmissionStatus.signed &&
+          (resolvedStatus == FormSubmissionStatus.signed ||
+              (resolvedStatus == FormSubmissionStatus.submitted &&
+                  requiredSigners.isEmpty)) &&
           policy.lockOnAllRequiredSigned,
       auditMetadata: <String, dynamic>{
         ...?existing?.auditMetadata,

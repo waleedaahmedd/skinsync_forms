@@ -319,6 +319,7 @@ class FormSubmissionModel {
       return pendingSigners.isEmpty;
     }
     return status == FormSubmissionStatus.signed ||
+        status == FormSubmissionStatus.submitted ||
         status == FormSubmissionStatus.archived;
   }
 
