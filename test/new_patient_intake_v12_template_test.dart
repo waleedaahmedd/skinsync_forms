@@ -42,15 +42,9 @@ void main() {
         ]),
       );
 
-      // CreateNewFormDialog delivery & signing policy checks
-      final dp = parsed.deliveryPolicy;
-      expect(dp, isNotNull);
-      expect(dp!.targetApp, FormTargetApp.patientApp);
-      expect(dp.triggerPoint, FormTriggerPoint.patientSignupOnboarding);
-      expect(dp.scope, FormSigningScope.patientGlobal);
-      expect(dp.frequency, FormSigningFrequency.oncePerVersion);
-      expect(dp.resignOnVersionBump, isTrue);
-      expect(dp.isBlocking, isFalse);
+      // Placement / trigger delivery policy is configured by Admin at import
+      // time rather than hardcoded inside the template JSON.
+      expect(parsed.deliveryPolicy, isNull);
 
       final sp = parsed.signingPolicy;
       expect(sp, isNotNull);
