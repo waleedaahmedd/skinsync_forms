@@ -551,11 +551,16 @@ class _SkinSyncFormBuilderState extends State<SkinSyncFormBuilder> {
   }
 
   void _applyImportedForm(FormDefinitionModel imported) {
-    _mutateForm(imported);
+    final merged = FormSchemaJsonImporter.mergeIntoExisting(
+      existing: _form,
+      imported: imported,
+      allowGlobalSku: widget.config.allowGlobalSku,
+    );
+    _mutateForm(merged);
     setState(() {
-      _syncMetadataControllers(imported);
-      _activeSectionId = imported.sections.isNotEmpty
-          ? imported.sections.first.id
+      _syncMetadataControllers(merged);
+      _activeSectionId = merged.sections.isNotEmpty
+          ? merged.sections.first.id
           : null;
       _selectedFieldId = null;
     });

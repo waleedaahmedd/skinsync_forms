@@ -43,6 +43,95 @@ class FormSchemaJsonImporter {
   static String toPrettyJson(FormDefinitionModel form) {
     return const JsonEncoder.withIndent('  ').convert(form.toJson());
   }
+
+  /// Merges a JSON-imported [FormDefinitionModel] onto [existing] while
+  /// preserving persistence identity (`id`) and server-owned metadata.
+  ///
+  /// - In **Edit mode** (`existing.id != null`): keeps `existing.id`,
+  ///   `status`, `versionId`, audit timestamps/actors, and `versionHistory`
+  ///   so saving updates the existing form in-place (`PUT`) even when the
+  ///   imported template JSON carries the same `global_sku` and no `id`.
+  /// - In **Create mode** (`existing.id == null`): guarantees `id` stays
+  ///   `null` even if the pasted JSON was exported from another persisted
+  ///   form, preventing accidental overwrites.
+  /// - When [allowGlobalSku] is `false` (Clinic Portal), preserves
+  ///   `existing.globalSku` when present so importing an Admin template JSON
+  ///   does not overwrite the clinic form's identifier.
+  static FormDefinitionModel mergeIntoExisting({
+    required FormDefinitionModel existing,
+    required FormDefinitionModel imported,
+    bool allowGlobalSku = true,
+  }) {
+    final isEditingExisting = existing.id != null;
+
+    final importedCategoryKey = imported.categoryKey?.trim();
+    final effectiveCategoryKey =
+        (importedCategoryKey != null && importedCategoryKey.isNotEmpty)
+        ? importedCategoryKey
+        : existing.categoryKey;
+
+    final importedCustomCategory = imported.customCategory?.trim();
+    final effectiveCustomCategory =
+        (importedCustomCategory != null && importedCustomCategory.isNotEmpty)
+        ? importedCustomCategory
+        : existing.customCategory;
+
+    final samePrimaryCategory =
+        (effectiveCategoryKey ?? '').trim().toLowerCase() ==
+        (existing.categoryKey ?? '').trim().toLowerCase();
+    final sameSubCategoryName =
+        (importedCustomCategory == null || importedCustomCategory.isEmpty) ||
+        importedCustomCategory.toLowerCase() ==
+            (existing.customCategory?.trim().toLowerCase() ?? '');
+    final effectiveSubCategoryId =
+        imported.subCategoryId ??
+        (samePrimaryCategory && sameSubCategoryName
+            ? existing.subCategoryId
+            : null);
+
+    final importedSku = imported.globalSku?.trim();
+    final existingSku = existing.globalSku?.trim();
+    final String? effectiveGlobalSku;
+    if (!allowGlobalSku && existingSku != null && existingSku.isNotEmpty) {
+      effectiveGlobalSku = existingSku;
+    } else if (importedSku != null && importedSku.isNotEmpty) {
+      effectiveGlobalSku = importedSku;
+    } else {
+      effectiveGlobalSku = existingSku != null && existingSku.isNotEmpty
+          ? existingSku
+          : null;
+    }
+
+    return FormDefinitionModel(
+      id: existing.id,
+      name: imported.name.trim().isNotEmpty ? imported.name : existing.name,
+      description: imported.description,
+      category: imported.category,
+      customCategory: effectiveCustomCategory,
+      categoryKey: effectiveCategoryKey,
+      subCategoryId: effectiveSubCategoryId,
+      status: isEditingExisting ? existing.status : imported.status,
+      globalSku: effectiveGlobalSku,
+      version: imported.version.trim().isNotEmpty
+          ? imported.version
+          : existing.version,
+      versionId: isEditingExisting ? existing.versionId : null,
+      submitLabel: imported.submitLabel,
+      changeNotes: imported.changeNotes,
+      createdAt: isEditingExisting ? existing.createdAt : null,
+      updatedAt: isEditingExisting ? existing.updatedAt : null,
+      createdBy: isEditingExisting ? existing.createdBy : null,
+      updatedBy: isEditingExisting ? existing.updatedBy : null,
+      supportedContexts: imported.supportedContexts,
+      tags: imported.tags,
+      versionHistory: isEditingExisting
+          ? existing.versionHistory
+          : const <FormVersionHistoryEntry>[],
+      signingPolicy: imported.signingPolicy,
+      deliveryPolicy: imported.deliveryPolicy,
+      sections: imported.sections,
+    );
+  }
 }
 
 /// Validates a [FormDefinitionModel] against SkinSync cross-app contract rules.

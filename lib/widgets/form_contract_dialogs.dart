@@ -353,7 +353,8 @@ class _SkinSyncFormContractDialogState
             child: Text(
               'Parsed "${_parsedPreview!.name}" (${_parsedPreview!.version}) — '
               '${_parsedPreview!.sections.length} sections, ${_parsedPreview!.fieldCount} fields'
-              '${previewIssues.isEmpty ? ' • 0 contract issues' : ' • ${previewIssues.length} warning(s)'}',
+              '${previewIssues.isEmpty ? ' • 0 contract issues' : ' • ${previewIssues.length} warning(s)'}'
+              '${widget.form.id != null ? ' • Updates existing form #${widget.form.id}' : ''}',
               style: SkinSyncFormUi.textStyle(
                 size: 12,
                 weight: FontWeight.w600,
