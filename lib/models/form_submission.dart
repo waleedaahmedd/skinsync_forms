@@ -244,9 +244,7 @@ class FormSubmissionModel {
           ) ??
           const <String, String>{},
       requiredSigners: parseSignerList(
-        json['required_signers'] ??
-            json['requiredSigners'] ??
-            json['signed_by'],
+        json['required_signers'] ?? json['requiredSigners'],
       ),
       completedSigners: effectiveCompleted,
       signerRecords: parsedRecords,

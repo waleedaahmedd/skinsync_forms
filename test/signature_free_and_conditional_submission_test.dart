@@ -266,5 +266,29 @@ void main() {
         );
       },
     );
+
+    test(
+      'FormDefinitionModel and FormSubmissionModel do not promote subcategory signed_by into requiredSigners',
+      () {
+        final def = FormDefinitionModel.fromJson(<String, dynamic>{
+          'id': 175,
+          'name': 'Notice of Privacy Practices & Communication Preferences',
+          'global_sku': 'SS-018',
+          'signed_by': <String>['patient', 'provider'],
+          'sections': <Map<String, dynamic>>[],
+        });
+
+        expect(def.signingPolicy, isNull);
+        expect(def.effectiveRequiredSigners, isEmpty);
+
+        final sub = FormSubmissionModel.fromJson(<String, dynamic>{
+          'submission_id': 'sub_175',
+          'template_id': 175,
+          'signed_by': <String>['patient', 'provider'],
+        });
+
+        expect(sub.requiredSigners, isEmpty);
+      },
+    );
   });
 }

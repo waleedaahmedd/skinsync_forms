@@ -413,9 +413,7 @@ class FormSigningPolicy {
   factory FormSigningPolicy.fromJson(Map<String, dynamic> json) {
     final rawSigners =
         json['required_signers'] as List<dynamic>? ??
-        json['requiredSigners'] as List<dynamic>? ??
-        json['signed_by'] as List<dynamic>? ??
-        json['signedBy'] as List<dynamic>?;
+        json['requiredSigners'] as List<dynamic>?;
     final parsedSigners = <FormSignerRole>[];
     if (rawSigners != null) {
       for (final item in rawSigners) {
@@ -4296,8 +4294,7 @@ class FormDefinitionModel {
         Map<String, dynamic>.from(rawPolicy),
       );
     } else if (json['required_signers'] is List ||
-        json['requiredSigners'] is List ||
-        json['signed_by'] is List) {
+        json['requiredSigners'] is List) {
       parsedPolicy = FormSigningPolicy.fromJson(json);
     }
 
