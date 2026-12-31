@@ -25,6 +25,8 @@ class SkinSyncFormRenderer extends StatefulWidget {
     this.showHeader = true,
     this.showSigningProgressBanner = true,
     this.showListingDescription = false,
+    this.showValidationSnackBar = true,
+    this.autoScrollToFirstError = true,
     this.sharingScopes,
     this.stampedClinicName,
     this.onValuesChanged,
@@ -59,6 +61,13 @@ class SkinSyncFormRenderer extends StatefulWidget {
   /// is hidden inside rendered documents by default.
   final bool showListingDescription;
 
+  /// Whether to display a bottom floating SnackBar summarizing validation
+  /// errors when the user taps submit with missing/invalid required fields.
+  final bool showValidationSnackBar;
+
+  /// Whether to smoothly scroll to the first invalid field on failed submit.
+  final bool autoScrollToFirstError;
+
   /// Optional Patient Profile Sharing Permission (`v1.1`) scopes. When supplied
   /// for an intake form (`SS-NPI-V12`), only authorized sections, responses,
   /// and context keys are rendered — unchecked scopes are strictly omitted and
@@ -92,6 +101,9 @@ class SkinSyncFormRenderer extends StatefulWidget {
 class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
   final Map<String, dynamic> _formValues = <String, dynamic>{};
   final Map<String, String> _errors = <String, String>{};
+  final Map<String, String> _errorFieldLabels = <String, String>{};
+  final Map<String, GlobalKey> _fieldKeys = <String, GlobalKey>{};
+  final ScrollController _scrollController = ScrollController();
   FilteredIntakeShareBundle? _shareBundle;
 
   Map<String, dynamic> get currentValues => Map<String, dynamic>.from(_formValues);
@@ -193,10 +205,21 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
         oldWidget.formContext != widget.formContext) {
       _formValues.clear();
       _errors.clear();
+      _errorFieldLabels.clear();
+      _fieldKeys.clear();
       _rebuildShareBundle();
       _initializeValues();
     }
   }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  GlobalKey _keyForField(String fieldKey) =>
+      _fieldKeys.putIfAbsent(fieldKey, () => GlobalKey());
 
   void _rebuildShareBundle() {
     if (widget.sharingScopes == null) {
@@ -347,10 +370,15 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
   }
 
   void _updateFieldValue(String key, dynamic value) {
+    final hadErrors = _errors.isNotEmpty;
     setState(() {
       _formValues[key] = value;
       _errors.remove(key);
+      _errorFieldLabels.remove(key);
     });
+    if (hadErrors && _errors.isEmpty) {
+      ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+    }
     widget.onValuesChanged?.call(Map<String, dynamic>.from(_formValues));
   }
 
@@ -374,6 +402,7 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
 
   bool validateAndSubmit() {
     final newErrors = <String, String>{};
+    final newErrorLabels = <String, String>{};
     final condValues = _conditionalLookupValues();
     final priorSigned = _priorCompletedSigners;
     final lockAfterSign = _effectivePolicy.lockSignerFieldsAfterSign;
@@ -427,6 +456,12 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
         );
         if (err != null) {
           newErrors[fieldKey] = err;
+          final parsedLabel = FormsBindingResolver.parseTemplateString(
+            field.label,
+            _effectiveContext,
+          ).trim();
+          newErrorLabels[fieldKey] =
+              parsedLabel.isNotEmpty ? parsedLabel : field.label.trim();
         }
       }
     }
@@ -434,6 +469,9 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
       _errors
         ..clear()
         ..addAll(newErrors);
+      _errorFieldLabels
+        ..clear()
+        ..addAll(newErrorLabels);
     });
     if (newErrors.isEmpty) {
       final result = buildSubmissionResult();
@@ -441,7 +479,185 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
       widget.onSubmissionResult?.call(result);
       return true;
     }
+
+    final firstKey = newErrors.keys.first;
+    final firstLabel = newErrorLabels[firstKey] ?? '';
+    final firstError = newErrors[firstKey] ?? 'Please complete all required fields.';
+
+    if (widget.autoScrollToFirstError) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scrollToField(firstKey);
+      });
+    }
+    if (widget.showValidationSnackBar) {
+      _showValidationSnackBar(
+        errorCount: newErrors.length,
+        firstFieldKey: firstKey,
+        firstFieldLabel: firstLabel,
+        firstErrorMessage: firstError,
+      );
+    }
     return false;
+  }
+
+  void _scrollToField(String fieldKey) {
+    if (!mounted) return;
+    final targetContext = _fieldKeys[fieldKey]?.currentContext;
+    if (targetContext == null) return;
+    Scrollable.ensureVisible(
+      targetContext,
+      duration: const Duration(milliseconds: 380),
+      curve: Curves.easeOutCubic,
+      alignment: 0.16,
+    );
+  }
+
+  String _formatValidationSnackMessage({
+    required int errorCount,
+    required String firstFieldLabel,
+    required String firstErrorMessage,
+  }) {
+    final cleanLabel = firstFieldLabel.trim();
+    if (errorCount <= 1) {
+      if (cleanLabel.isEmpty) return firstErrorMessage;
+      final alreadyMentionsLabel = firstErrorMessage
+          .toLowerCase()
+          .contains(cleanLabel.toLowerCase());
+      return alreadyMentionsLabel
+          ? firstErrorMessage
+          : 'Please complete "$cleanLabel": $firstErrorMessage';
+    }
+    if (cleanLabel.isEmpty) {
+      return '$errorCount required fields need attention before submitting.';
+    }
+    return '$errorCount fields need attention — starting with "$cleanLabel".';
+  }
+
+  void _showValidationSnackBar({
+    required int errorCount,
+    required String firstFieldKey,
+    required String firstFieldLabel,
+    required String firstErrorMessage,
+  }) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    final message = _formatValidationSnackMessage(
+      errorCount: errorCount,
+      firstFieldLabel: firstFieldLabel,
+      firstErrorMessage: firstErrorMessage,
+    );
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF991B1B),
+        duration: const Duration(seconds: 4),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        content: Row(
+          children: [
+            const Icon(
+              Icons.error_outline_rounded,
+              color: Colors.white,
+              size: 20,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+        action: SnackBarAction(
+          label: 'Jump',
+          textColor: const Color(0xFFFDE68A),
+          onPressed: () {
+            final nextKey = _errors.isNotEmpty
+                ? _errors.keys.first
+                : firstFieldKey;
+            _scrollToField(nextKey);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildValidationSummaryBanner(BuildContext context) {
+    if (_errors.isEmpty) return const SizedBox.shrink();
+    final count = _errors.length;
+    final firstKey = _errors.keys.first;
+    final firstLabel = (_errorFieldLabels[firstKey] ?? '').trim();
+    final title = count == 1
+        ? '1 required field needs attention'
+        : '$count required fields need attention';
+    final subtitle = firstLabel.isNotEmpty
+        ? 'Tap to jump to: $firstLabel'
+        : 'Tap to jump to the first missing field';
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: context.h(12)),
+      child: InkWell(
+        onTap: () => _scrollToField(firstKey),
+        borderRadius: BorderRadius.circular(context.r(12)),
+        child: Container(
+          width: double.infinity,
+          padding: EdgeInsets.symmetric(
+            horizontal: context.w(14),
+            vertical: context.h(11),
+          ),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFEF2F2),
+            borderRadius: BorderRadius.circular(context.r(12)),
+            border: Border.all(color: const Color(0xFFFCA5A5)),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.warning_amber_rounded,
+                size: context.sp(20),
+                color: const Color(0xFFB91C1C),
+              ),
+              SizedBox(width: context.w(10)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: CustomFonts.interDarkGrey13w600.copyWith(
+                        color: const Color(0xFF991B1B),
+                      ),
+                    ),
+                    SizedBox(height: context.h(2)),
+                    Text(
+                      subtitle,
+                      style: CustomFonts.interGrey12w400.copyWith(
+                        color: const Color(0xFFB91C1C),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(width: context.w(8)),
+              Icon(
+                Icons.arrow_upward_rounded,
+                size: context.sp(18),
+                color: const Color(0xFFB91C1C),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   FormSignerRole _primarySubmittingSignerRole(FormAudienceRole audienceRole) {
@@ -1021,117 +1237,114 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
       );
     }).toList();
 
-    return ListView(
-      shrinkWrap: widget.shrinkWrap,
-      physics: widget.physics,
-      padding: EdgeInsets.all(context.w(16)),
-      children: [
-        if (widget.showHeader) ...[
-          SkinSyncFormDocumentHeader(
-            formDefinition: _effectiveDefinition,
-            formContext: _effectiveContext,
+    final formChildren = <Widget>[
+      if (widget.showHeader) ...[
+        SkinSyncFormDocumentHeader(
+          formDefinition: _effectiveDefinition,
+          formContext: _effectiveContext,
+        ),
+        if (widget.showListingDescription &&
+            _effectiveDefinition.description != null &&
+            _effectiveDefinition.description!.trim().isNotEmpty) ...[
+          SizedBox(height: context.h(10)),
+          Text(
+            FormsBindingResolver.parseTemplateString(
+              _effectiveDefinition.description!,
+              _effectiveContext,
+            ),
+            style: CustomFonts.interGrey14w400,
           ),
-          if (widget.showListingDescription &&
-              _effectiveDefinition.description != null &&
-              _effectiveDefinition.description!.trim().isNotEmpty) ...[
-            SizedBox(height: context.h(10)),
-            Text(
-              FormsBindingResolver.parseTemplateString(
-                _effectiveDefinition.description!,
-                _effectiveContext,
-              ),
-              style: CustomFonts.interGrey14w400,
-            ),
-          ],
-          SizedBox(height: context.h(18)),
         ],
-        _buildSharingSubsetBanner(context),
-        if (widget.showSigningProgressBanner)
-          _buildSigningProgressBanner(context),
-        ...visibleSections.map((section) {
-          return Container(
-            margin: EdgeInsets.only(bottom: context.h(18)),
-            padding: EdgeInsets.all(context.w(16)),
-            decoration: BoxDecoration(
-              color: CustomColors.white,
-              borderRadius: BorderRadius.circular(context.r(16)),
-              border: Border.all(color: CustomColors.divider),
-              boxShadow: AppShadows.card(context),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+        SizedBox(height: context.h(18)),
+      ],
+      _buildSharingSubsetBanner(context),
+      if (widget.showSigningProgressBanner)
+        _buildSigningProgressBanner(context),
+      ...visibleSections.map((section) {
+        return Container(
+          margin: EdgeInsets.only(bottom: context.h(18)),
+          padding: EdgeInsets.all(context.w(16)),
+          decoration: BoxDecoration(
+            color: CustomColors.white,
+            borderRadius: BorderRadius.circular(context.r(16)),
+            border: Border.all(color: CustomColors.divider),
+            boxShadow: AppShadows.card(context),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                FormsBindingResolver.parseTemplateString(
+                  section.title,
+                  _effectiveContext,
+                ),
+                style: CustomFonts.interDarkGrey18w600.copyWith(
+                  color: CustomColors.purple,
+                ),
+              ),
+              if (section.description != null &&
+                  section.description!.trim().isNotEmpty) ...[
+                SizedBox(height: context.h(4)),
                 Text(
                   FormsBindingResolver.parseTemplateString(
-                    section.title,
+                    section.description!,
                     _effectiveContext,
                   ),
-                  style: CustomFonts.interDarkGrey18w600.copyWith(
-                    color: CustomColors.purple,
-                  ),
+                  style: CustomFonts.interGrey13w400,
                 ),
-                if (section.description != null &&
-                    section.description!.trim().isNotEmpty) ...[
-                  SizedBox(height: context.h(4)),
-                  Text(
-                    FormsBindingResolver.parseTemplateString(
-                      section.description!,
-                      _effectiveContext,
-                    ),
-                    style: CustomFonts.interGrey13w400,
-                  ),
-                ],
-                Divider(height: context.h(24), color: CustomColors.divider),
-                ...section.fields.map((field) {
-                  if (!FormsPermissionResolver.isFieldVisible(
-                    field,
-                    widget.audienceRole,
-                  )) {
-                    return const SizedBox.shrink();
-                  }
-                  if (!FormsConditionalEngine.evaluateVisibility(
-                    field.visibility,
-                    condValues,
-                    formContext: _effectiveContext,
-                  )) {
-                    return const SizedBox.shrink();
-                  }
+              ],
+              Divider(height: context.h(24), color: CustomColors.divider),
+              ...section.fields.map((field) {
+                if (!FormsPermissionResolver.isFieldVisible(
+                  field,
+                  widget.audienceRole,
+                )) {
+                  return const SizedBox.shrink();
+                }
+                if (!FormsConditionalEngine.evaluateVisibility(
+                  field.visibility,
+                  condValues,
+                  formContext: _effectiveContext,
+                )) {
+                  return const SizedBox.shrink();
+                }
 
-                  final fieldKey = field.effectiveFieldKey;
-                  final isEditable = FormsPermissionResolver.canEditField(
-                    field,
-                    widget.audienceRole,
-                    readOnly,
-                    completedSigners: priorSigned,
-                    lockSignerFieldsAfterSign: lockAfterSign,
-                  );
+                final fieldKey = field.effectiveFieldKey;
+                final isEditable = FormsPermissionResolver.canEditField(
+                  field,
+                  widget.audienceRole,
+                  readOnly,
+                  completedSigners: priorSigned,
+                  lockSignerFieldsAfterSign: lockAfterSign,
+                );
 
-                  final parsedLabel = FormsBindingResolver.parseTemplateString(
-                    field.label,
-                    _effectiveContext,
-                  );
-                  final parsedHelp = field.helpText != null
-                      ? FormsBindingResolver.parseTemplateString(
-                          field.helpText!,
-                          _effectiveContext,
-                        )
-                      : null;
-                  final forceRequired =
-                      FormsConditionalEngine.evaluatesToRequired(
-                        field.visibility,
-                        condValues,
-                        formContext: _effectiveContext,
-                      );
-                  final isRoleRequired =
-                      isEditable &&
-                      (field.isRequired || forceRequired);
-                  final parsedField = field.copyWith(
-                    label: parsedLabel,
-                    helpText: parsedHelp,
-                    isRequired: isRoleRequired,
-                  );
+                final parsedLabel = FormsBindingResolver.parseTemplateString(
+                  field.label,
+                  _effectiveContext,
+                );
+                final parsedHelp = field.helpText != null
+                    ? FormsBindingResolver.parseTemplateString(
+                        field.helpText!,
+                        _effectiveContext,
+                      )
+                    : null;
+                final forceRequired =
+                    FormsConditionalEngine.evaluatesToRequired(
+                      field.visibility,
+                      condValues,
+                      formContext: _effectiveContext,
+                    );
+                final isRoleRequired =
+                    isEditable && (field.isRequired || forceRequired);
+                final parsedField = field.copyWith(
+                  label: parsedLabel,
+                  helpText: parsedHelp,
+                  isRequired: isRoleRequired,
+                );
 
-                  return FormWidgetRendererDispatcher.renderField(
+                return KeyedSubtree(
+                  key: _keyForField(fieldKey),
+                  child: FormWidgetRendererDispatcher.renderField(
                     context: context,
                     field: parsedField,
                     value: _formValues[fieldKey],
@@ -1140,28 +1353,48 @@ class SkinSyncFormRendererState extends State<SkinSyncFormRenderer> {
                     errorText: _errors[fieldKey],
                     formContext: _effectiveContext,
                     onOpenSamplePdf: widget.onOpenSamplePdf,
-                  );
-                }),
-              ],
-            ),
-          );
-        }),
-        if (!readOnly &&
-            (widget.onSubmit != null || widget.onSubmissionResult != null)) ...[
-          SizedBox(height: context.h(8)),
-          CustomButton(
-            text: (widget.submitLabel?.trim().isNotEmpty ?? false)
-                ? widget.submitLabel!.trim()
-                : ((_effectiveDefinition.submitLabel?.trim().isNotEmpty ??
-                        false)
-                    ? _effectiveDefinition.submitLabel!.trim()
-                    : 'Submit Form'),
-            backgroundColor: CustomColors.navy,
-            icon: Icons.check_circle_outline_rounded,
-            onPressed: validateAndSubmit,
+                  ),
+                );
+              }),
+            ],
           ),
-        ],
+        );
+      }),
+      if (!readOnly &&
+          (widget.onSubmit != null || widget.onSubmissionResult != null)) ...[
+        SizedBox(height: context.h(8)),
+        _buildValidationSummaryBanner(context),
+        CustomButton(
+          text: (widget.submitLabel?.trim().isNotEmpty ?? false)
+              ? widget.submitLabel!.trim()
+              : ((_effectiveDefinition.submitLabel?.trim().isNotEmpty ?? false)
+                  ? _effectiveDefinition.submitLabel!.trim()
+                  : 'Submit Form'),
+          backgroundColor: CustomColors.navy,
+          icon: Icons.check_circle_outline_rounded,
+          onPressed: validateAndSubmit,
+        ),
       ],
+    ];
+
+    if (widget.shrinkWrap) {
+      return Padding(
+        padding: EdgeInsets.all(context.w(16)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: formChildren,
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      controller: _scrollController,
+      physics: widget.physics,
+      padding: EdgeInsets.all(context.w(16)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: formChildren,
+      ),
     );
   }
 }

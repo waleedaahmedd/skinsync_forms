@@ -1397,6 +1397,16 @@ enum PatientProfileKey {
     'Clinic: E-SIGN Sample PDF URL',
     'Clinic',
   ),
+  clinicPlatformFeePercent(
+    'clinic.platform_fee_percent',
+    'Clinic: Platform Fee (%) per Transaction',
+    'Clinic',
+  ),
+  clinicMonthlySubscriptionFee(
+    'clinic.monthly_subscription_fee',
+    'Clinic: Monthly Subscription Fee (\$)',
+    'Clinic',
+  ),
 
   // 5. Appointment Entity (appointment.*)
   appointmentId('appointment.id', 'Appointment: Unique ID', 'Appointment'),
@@ -1934,6 +1944,10 @@ enum PatientProfileKey {
         return 'If you arrive late and we can still see you, there is no late-arrival fee. If we initiate a schedule change, there is no fee. Call or email us to request a review, including after an illness or emergency.';
       case PatientProfileKey.clinicEsignSamplePdfUrl:
         return 'https://cdn.skinsyncai.com/samples/esign-sample-document.pdf';
+      case PatientProfileKey.clinicPlatformFeePercent:
+        return 'As agreed separately';
+      case PatientProfileKey.clinicMonthlySubscriptionFee:
+        return 'As agreed separately';
       case PatientProfileKey.appointmentId:
         return 'APT-2026-9876';
       case PatientProfileKey.appointmentKey:

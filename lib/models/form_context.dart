@@ -266,6 +266,8 @@ class FormContextHolder {
       'legal_name': ['clinic_legal_name', 'name', 'clinic_name'],
       'owner_name': ['ownerName', 'representative_name'],
       'owner_title': ['ownerTitle', 'representative_title'],
+      'platform_fee_percent': ['platformFeePercent', 'platform_fee'],
+      'monthly_subscription_fee': ['monthlySubscriptionFee', 'subscription_fee'],
       'full_name': ['name', 'fullName'],
       'treatment_name': ['name', 'treatmentName'],
       'logo': ['logo_url', 'logoUrl', 'clinic_logo', 'clinic_image', 'image'],

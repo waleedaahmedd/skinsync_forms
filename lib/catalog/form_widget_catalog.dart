@@ -571,6 +571,20 @@ class FormWidgetLibraryCatalog {
           sampleValue: '450 N Bedford Dr, Suite 300, Beverly Hills, CA 90210',
         ),
         FormTemplateBindingKey(
+          key: 'clinic.platform_fee_percent',
+          label: 'Clinic Platform Fee (%)',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue: 'As agreed separately',
+        ),
+        FormTemplateBindingKey(
+          key: 'clinic.monthly_subscription_fee',
+          label: 'Clinic Monthly Subscription Fee (\$)',
+          group: 'Clinic',
+          namespace: FormBindingNamespace.clinic,
+          sampleValue: 'As agreed separately',
+        ),
+        FormTemplateBindingKey(
           key: 'clinic.privacy_officer_phone',
           label: 'Clinic Privacy Officer Phone',
           group: 'Clinic',
@@ -1150,6 +1164,8 @@ class FormWidgetLibraryCatalog {
             'If you arrive late and we can still see you, there is no late-arrival fee. If we initiate a schedule change, there is no fee. Call or email us to request a review, including after an illness or emergency.',
         'esign_sample_pdf_url':
             'https://cdn.skinsyncai.com/samples/esign-sample-document.pdf',
+        'platform_fee_percent': 'As agreed separately',
+        'monthly_subscription_fee': 'As agreed separately',
         'appointment_policy_fee_rows': <Map<String, dynamic>>[
           <String, dynamic>{
             'rule': 'Cancel or reschedule at least 24 hours before the visit',
